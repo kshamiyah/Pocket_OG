@@ -4,7 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
 import { renderBlock, renderSection, blockDisplayStrings } from "../src/render.js";
 import {
-  FOOTER, listGuidelines, readGuideline, searchContent, listDivergences,
+  FOOTER, buildSearchExcerpt, listGuidelines, readGuideline, searchContent, listDivergences,
   getDivergence, SHELVED_GUIDES, SHELVED_DIVERGENCES,
 } from "../src/tools.js";
 import * as content from "../generated/content.mjs";
@@ -107,6 +107,32 @@ describe("MCP tools", () => {
           : await call(hit.fetch_with, { code: hit.guideline_code, section_id: hit.section_id });
         expect(fetched.isError).not.toBe(true);
       }
+    }
+  });
+
+  it("keeps object list items out of common-query search excerpts", async () => {
+    const queries = [
+      "pph", "miscarriage", "ectopic", "pre-eclampsia", "hypertension", "sepsis",
+      "diabetes", "fetal growth", "reduced movements", "induction", "shoulder dystocia",
+      "breech", "anaemia", "contraception",
+    ];
+    for (const query of queries) {
+      const result = await call("search", { query, limit: 8 });
+      expect(result.structuredContent.hits.length, query).toBeGreaterThan(0);
+      expect(output(result), query).not.toContain("[object Object]");
+      expect(JSON.stringify(result.structuredContent.hits), query).not.toContain("[object Object]");
+      for (const hit of result.structuredContent.hits) {
+        expect(hit.excerpt, query).not.toContain("[object Object]");
+      }
+    }
+  });
+
+  it("builds an object-free excerpt for every section in the search index", () => {
+    for (const { page } of content.SEARCH_INDEX) {
+      const excerpt = buildSearchExcerpt(page);
+      expect(typeof excerpt).toBe("string");
+      expect(excerpt.length).toBeGreaterThan(0);
+      expect(excerpt).not.toContain("[object Object]");
     }
   });
 

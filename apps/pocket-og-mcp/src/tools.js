@@ -2,7 +2,7 @@ import {
   GUIDELINES, DIVERGENCES, DIVERGENCE_LIST, SEARCH_INDEX, search as appSearch,
   SHELVED_GUIDES, SHELVED_DIVERGENCES, READER_AVAILABLE, isShelvedGuide, isShelvedDivergence,
 } from "../generated/content.mjs";
-import { renderSection } from "./render.js";
+import { blockDisplayStrings, renderSection } from "./render.js";
 
 export const FOOTER = "Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol.";
 export const FULL_GUIDE_LIMIT = 18000;
@@ -47,6 +47,12 @@ function levenshtein(a, b) {
     }
   }
   return row[b.length];
+}
+
+export function buildSearchExcerpt(page) {
+  return (page.content ?? []).flatMap(block => block.type === "compare"
+    ? [page.setting]
+    : blockDisplayStrings(block)).filter(Boolean).join(" ").slice(0, 280);
 }
 
 export function listGuidelines({ issuer } = {}) {
@@ -98,7 +104,7 @@ export function searchContent({ query, limit = 8 }) {
     const divergence = page.id.startsWith("differs-");
     const code = page.gl ?? page.id.slice(8);
     const issuer = divergence ? "Multiple sources" : GUIDELINES[page.gl]?.source;
-    const excerpt = (page.content ?? []).flatMap(block => block.type === "compare" ? [page.setting] : [block.value, ...(block.items ?? []), ...(block.rows ?? []).flat()]).filter(Boolean).join(" ").slice(0, 280);
+    const excerpt = buildSearchExcerpt(page);
     return {
       section_id: page.id,
       guideline_code: divergence ? null : page.gl,
