@@ -5,6 +5,7 @@ import {
 import { blockDisplayStrings, renderSection } from "./render.js";
 import { listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent } from "./stage2.js";
 import { renderOutputText, renderStructuredUrls } from "./output.js";
+import { listCalculators, runCalculator, getPearls, listQuickref, getQuickref, syntheticStage3Index } from "./stage3.js";
 
 export const FOOTER = "Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol.";
 export const FULL_GUIDE_LIMIT = 18000;
@@ -115,13 +116,41 @@ import * as requireContent from "../generated/content.mjs";
 
 export function searchContent({ query, limit = 8, kind }) {
   const flowIndex = syntheticFlowchartIndex();
-  const pool = [...SEARCH_INDEX, ...flowIndex];
+  const calculatorAliases = {
+    PUL: ["hcg ratio", "serial hcg", "pregnancy of unknown location"],
+    ECTOPIC_DECISION: ["ectopic decision", "tubal ectopic"],
+    EXPECTANT_SURVEILLANCE: ["expectant hcg surveillance"], MTX_SURVEILLANCE: ["methotrexate surveillance"],
+    VTE_RISK: ["vte score", "thromboprophylaxis"], PUQE: ["puqe", "nvp score", "hyperemesis"],
+    RMI: ["rmi", "risk of malignancy index"], CORD_GAS: ["cord gas", "umbilical cord gas"],
+  };
+  const stage3Index = syntheticStage3Index();
+  const calculatorIndex = SEARCH_INDEX.filter(entry => entry.page.kind === "calculator").map(entry => {
+    const aliases = calculatorAliases[entry.page.navId] ?? [];
+    const page = { ...entry.page, tags: [...new Set([...entry.page.tags, ...aliases])] };
+    const tagsLower = page.tags.map(tag => tag.toLowerCase());
+    const searchableContent = `${entry.searchableContent} ${aliases.join(" ")}`.toLowerCase();
+    const words = [...new Set(`${page.title} ${page.condition} ${page.setting} ${page.tags.join(" ")} ${searchableContent}`.toLowerCase().match(/[a-z0-9]+/g) ?? [])];
+    return { ...entry, page, tagsLower, tagsSet: new Set(tagsLower), tagsJoined: tagsLower.join(" · "), searchableContent, fallbackText: `${entry.fallbackText} ${aliases.join(" ")}`.toLowerCase(), tokens: words };
+  });
+  const baseIndex = SEARCH_INDEX.filter(entry => entry.page.kind !== "calculator");
+  const pool = [...baseIndex, ...calculatorIndex, ...flowIndex, ...stage3Index];
   const ranked = appSearch(query, pool);
-  const candidates = [...ranked.primary, ...ranked.fallback].filter(page => {
+  const queryNormal = query.toLowerCase().trim();
+  const stagePages = [...ranked.primary, ...ranked.fallback].filter(page => ["calculator", "pearl", "quickref"].includes(page.kind));
+  const directStagePages = stagePages.filter(page => {
+    if (page.kind === "calculator") {
+      const terms = calculatorAliases[page.navId] ?? [];
+      return page.title.toLowerCase() === queryNormal || terms.some(term => queryNormal.includes(term) || term === queryNormal);
+    }
+    return queryNormal.length >= 8 && queryNormal.split(/\s+/).length >= 3 && page.title.toLowerCase().includes(queryNormal);
+  });
+  const rankedBase = appSearch(query, [...SEARCH_INDEX.filter(entry => entry.page.kind !== "calculator"), ...flowIndex]);
+  const basePages = [...rankedBase.primary, ...rankedBase.fallback];
+  const candidates = [...directStagePages, ...basePages, ...stagePages.filter(page => !directStagePages.includes(page))].filter(page => {
     if (kind && page.kind !== kind && !(kind === "divergence" && page.id?.startsWith("differs-")) && !(kind === "guideline" && !page.kind && page.gl)) return false;
     return (page.gl && READER_AVAILABLE.has(page.gl) && !isShelvedGuide(page.gl)) ||
       (page.id?.startsWith("differs-") && !isShelvedDivergence(page.id.slice(8))) ||
-      ["flowchart", "drug", "consent"].includes(page.kind);
+      ["flowchart", "drug", "consent", "calculator", "pearl", "quickref"].includes(page.kind);
   });
   const seen = new Set();
   const hits = candidates.filter(page => {
@@ -143,20 +172,24 @@ export function searchContent({ query, limit = 8, kind }) {
     if (page.kind === "flowchart") return { ...common, fetch_with: "get_flowchart", arguments: { id: page.navId } };
     if (page.kind === "drug") return { ...common, fetch_with: "get_drug", arguments: { id_or_name: page.navId } };
     if (page.kind === "consent") return { ...common, fetch_with: "get_consent", arguments: { id: page.navId } };
+    if (page.kind === "calculator") return { ...common, fetch_with: "run_calculator", arguments: { id: page.navId } };
+    if (page.kind === "pearl") return { ...common, fetch_with: "get_pearls", arguments: { query: page.title, limit: 1 } };
+    if (page.kind === "quickref") return { ...common, fetch_with: "get_quickref", arguments: { id: page.navId } };
     return { ...common, issuer: GUIDELINES[page.gl]?.source, fetch_with: "read_guideline", arguments: { code: page.gl, section_id: page.id } };
   });
-  const text = hits.map((hit, i) => `${i + 1}. **${hit.title}**${hit.guideline_code ? ` (${hit.guideline_code})` : ""} · ${hit.kind}\n   Section: \`${hit.section_id}\`\n   ${hit.excerpt}\n   Fetch with ${hit.fetch_with}(${JSON.stringify(hit.arguments)}).`).join("\n\n");
+  const text = hits.map((hit, i) => `${i + 1}. **${hit.title}**${hit.guideline_code ? ` (${hit.guideline_code})` : ""} · ${hit.kind}\n   Section: \`${hit.section_id}\`\n   ${hit.excerpt}\n   Fetch with ${hit.fetch_with}(${JSON.stringify(hit.arguments)}).${hit.kind === "calculator" ? " Use list_calculators for its input schema." : ""}`).join("\n\n");
   const sources = hits.flatMap(hit => hit.guideline_code
     ? [sourceLabel(hit.guideline_code)]
     : hit.kind === "divergence" ? (DIVERGENCES[hit.arguments.id]?.positions ?? []).map(position => position.body)
     : hit.kind === "consent" ? [requireContent.CONSENT_PROCEDURES.find(p => p.id === hit.arguments.id)?.source]
     : hit.kind === "drug" ? ["BNF", "local protocol"]
     : hit.kind === "flowchart" ? [hit.guideline_code]
+    : hit.kind === "calculator" ? [requireContent.CALCULATOR_SCENARIOS.find(s => s.id === hit.arguments.id)?.source]
     : []);
   return textResult(hits.length ? clinical(text, sources) : "No matching Pocket O&G content found.", { hits });
 }
 
-export { listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent };
+export { listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent, listCalculators, runCalculator, getPearls, listQuickref, getQuickref };
 
 export function listDivergences() {
   const list = DIVERGENCE_LIST.filter(d => !isShelvedDivergence(d.id)).map(d => ({ id: d.id, question: d.question, scope: d.scope }));

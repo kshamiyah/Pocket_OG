@@ -18,6 +18,14 @@ try {
     ["get_drug", { id_or_name: "carboprost" }],
     ["list_consent", {}],
     ["get_consent", { id: "CS", context: "elective" }],
+    ["list_calculators", {}],
+    ["run_calculator", { id: "PUQE", inputs: { nausea: 5, vomiting: 4, retching: 4 } }],
+    ["run_calculator", { id: "RMI", inputs: { features: ["multilocular", "solid"], postmenopausal: true, ca125: 300 } }],
+    ["run_calculator", { id: "VTE_RISK", inputs: { phase: "antenatal", riskFactorIds: ["ohss"], weightKg: 70 } }],
+    ["get_pearls", { query: "Magnesium sulfate is for seizure prevention", limit: 1 }],
+    ["list_quickref", {}],
+    ["get_quickref", { id: "quickref-normal-values" }],
+    ["search", { query: "hcg ratio", limit: 3 }],
   ];
   for (const [name, args] of checks) {
     const result = await client.callTool({ name, arguments: args });
