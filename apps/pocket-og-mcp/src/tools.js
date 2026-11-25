@@ -4,6 +4,7 @@ import {
 } from "../generated/content.mjs";
 import { blockDisplayStrings, renderSection } from "./render.js";
 import { listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent } from "./stage2.js";
+import { renderOutputText, renderStructuredUrls } from "./output.js";
 
 export const FOOTER = "Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol.";
 export const FULL_GUIDE_LIMIT = 18000;
@@ -25,7 +26,7 @@ function clinical(text, sources) {
   return `${text}\n\nSources: ${names}.\n${FOOTER}`;
 }
 function textResult(text, structuredContent) {
-  return { content: [{ type: "text", text }], ...(structuredContent ? { structuredContent } : {}) };
+  return { content: [{ type: "text", text: renderOutputText(text) }], ...(structuredContent ? { structuredContent: renderStructuredUrls(structuredContent) } : {}) };
 }
 function errorResult(text) {
   return { isError: true, content: [{ type: "text", text }] };

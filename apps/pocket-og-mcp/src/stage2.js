@@ -1,10 +1,11 @@
 import * as content from "../generated/content.mjs";
+import { renderOutputText, renderStructuredUrls, renderUrl } from "./output.js";
 
 const clinical = (text, sources) => {
   const sourceText = [...new Set((sources ?? []).filter(Boolean))].join(", ") || "Pocket O&G content";
   return `${text}\n\nSources: ${sourceText}.\n${"Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol."}`;
 };
-const result = (text, structuredContent) => ({ content: [{ type: "text", text }], ...(structuredContent ? { structuredContent } : {}) });
+const result = (text, structuredContent) => ({ content: [{ type: "text", text: renderOutputText(text) }], ...(structuredContent ? { structuredContent: renderStructuredUrls(structuredContent) } : {}) });
 const error = text => ({ isError: true, content: [{ type: "text", text }] });
 const strings = value => {
   if (typeof value === "string") return [value];
@@ -34,7 +35,7 @@ function nodeText(node, flowId) {
   if (node.text) lines.push(node.text);
   for (const item of node.items ?? []) lines.push(`- ${item}`);
   for (const measure of node.measures ?? []) lines.push(`- **${measure.label}**${measure.note ? ` (${measure.note})` : ""}: ${(measure.values ?? []).join(", ")}`);
-  for (const source of node.sources ?? []) lines.push(`- Source: [${source.label}](${source.href})`);
+  for (const source of node.sources ?? []) lines.push(`- Source: ${renderUrl(source.label, source.href)}`);
   if (node.type === "decision") for (const option of node.options ?? []) {
     const sub = strings(option.sublabel).join(" · ");
     lines.push(`- **${option.label}**${sub ? `: ${sub}` : ""} → \`${option.next}\``);
@@ -76,6 +77,12 @@ export function getFlowchart({ id, answers }) {
     if (visited.has(current)) return error(`Cycle detected at node “${current}”; walking stopped to avoid looping.`);
     visited.add(current);
     const node = { id: current, ...flow.nodes[current] };
+    if (answerIndex < answers.length && (node.type === "end" || (node.type === "decision" && !(node.options ?? []).length))) {
+      const unused = answers.length - answerIndex;
+      path.push({ id: current, type: node.type });
+      const text = `## ${flow.title}\nPath taken: ${path.map(p => `${p.id}${p.choice ? ` (${p.choice})` : ""}`).join(" → ")}\n\nThe pathway ended at node “${current}”. ${unused} answer${unused === 1 ? " was" : "s were"} unused.`;
+      return result(clinical(`${text}\n\n${nodeText(node, flow.id)}\n\nAlways escalate when uncertain.`, sources), { id, path, reached_node: current, unused_answers: unused, options: [] });
+    }
     if (node.type === "decision") {
       const options = node.options ?? [];
       if (answerIndex >= answers.length) {
@@ -104,7 +111,10 @@ export function getFlowchart({ id, answers }) {
     current = node.next;
   }
   const reached = flow.nodes[current] ? { id: current, ...flow.nodes[current] } : null;
-  return result(clinical(`## ${flow.title}\nPath taken: ${path.map(p => `${p.id}${p.choice ? ` (${p.choice})` : ""}`).join(" → ")}\n\nReached node:\n\n${reached ? nodeText(reached, flow.id) : "No further node."}\n\nAlways escalate when uncertain.`, sources), { id, path, reached_node: current ?? null, options: reached?.options ?? [] });
+  const unused = answers.length - answerIndex;
+  const ended = unused > 0 && reached && (reached.type === "end" || (!reached.next && !(reached.options ?? []).length));
+  const ending = ended ? `\n\nThe pathway ended at node “${current}”. ${unused} answer${unused === 1 ? " was" : "s were"} unused.` : "";
+  return result(clinical(`## ${flow.title}\nPath taken: ${path.map(p => `${p.id}${p.choice ? ` (${p.choice})` : ""}`).join(" → ")}\n\nReached node:\n\n${reached ? nodeText(reached, flow.id) : "No further node."}${ending}\n\nAlways escalate when uncertain.`, sources), { id, path, reached_node: current ?? null, options: reached?.options ?? [], ...(ended ? { unused_answers: unused } : {}) });
 }
 
 const drugArrays = Object.values(content).filter(v => Array.isArray(v) && v.some(x => x && typeof x === "object" && x.routes && x.name && x.class));
@@ -131,8 +141,8 @@ export function getDrug({ id_or_name }) {
   }
   for (const [label,key] of [["Contraindications","contraindications"],["Cautions","cautions"]]) if (drug[key]?.length) lines.push("", `### ${label}`, ...drug[key].map(v=>`- ${v}`));
   if (drug.pregnancySafety) lines.push("", "### Pregnancy safety", drug.pregnancySafety);
-  if (drug.bnfUrl) lines.push("", `BNF monograph: ${drug.bnfUrl}`);
-  if (drug.sources?.length) lines.push("", "### Sources", ...drug.sources.map(s=>`- [${s.label}](${s.href})`));
+  if (drug.bnfUrl) lines.push("", `BNF monograph: ${renderUrl("BNF monograph", drug.bnfUrl)}`);
+  if (drug.sources?.length) lines.push("", "### Sources", ...drug.sources.map(s=>`- ${renderUrl(s.label, s.href)}`));
   lines.push("", "Doses are for checking against the BNF and local protocol.");
   return result(clinical(lines.join("\n"), (drug.sources ?? []).map(s=>s.label)), { drug: { ...drug, color: undefined, iconColor: undefined } });
 }
@@ -182,6 +192,9 @@ function selectBenefits(config, id, context) {
 }
 function benefitsNote(id, context) {
   if (id === "CS") return context === "elective" ? "Population averages for planned caesarean compared with planned vaginal birth, from NICE NG192 Appendix A (2021). Tap any row for the detail." : null;
+  if (id === "VBAC") return "Figures from RCOG GTG45 and its patient information; they describe planned VBAC with one previous lower-segment caesarean.";
+  if (id === "ECV") return "Figures from RCOG GTG20 and its patient information.";
+  if (id === "GBS") return "Figures from RCOG GTG36 and the RCOG group B Streptococcus patient information.";
   if (id === "ACS") return "Certainty ratings follow the GRADE system as used in RCOG GTG (Stock 2022). Tap any row to read the verbatim guideline wording.";
   if (id === "ECTOPIC") return "Figures from RCOG GTG21 and RCOG patient information; surgical and expectant framing from NICE NG126. Your scan and blood results decide which routes are open.";
   if (id === "LLETZ") return "Figures from NHSCSP colposcopy guidance; see the in-app Cervical Screening & Colposcopy guide.";
@@ -216,7 +229,7 @@ export function getConsent({ id, context, patient_factors = [] }) {
   const active = new Set(patient_factors), chosenContext = context ?? null;
   const source = [proc.source, cfg.source];
   const lines = [`## ${proc.title}`, `**Source:** ${cfg.source}`, proc.subtypes ? `**Subtypes:** ${proc.subtypes}` : ""];
-  if (proc.pdfs?.length) lines.push("", "### Source documents", ...proc.pdfs.map(pdf => `- ${pdf.label}: ${pdf.url ?? `/consent-sources/${pdf.file}`}`));
+  if (proc.pdfs?.length) lines.push("", "### Source documents", ...proc.pdfs.map(pdf => `- ${renderUrl(pdf.label, pdf.url ?? `/consent-sources/${pdf.file}`)}`));
   if (!context && validContext.length) lines.push("", `### Context options`, ...validContext.map(o => `- **${o.id}**: ${o.label}${o.description ? `, ${o.description}` : ""}`));
   lines.push("", "### Patient factors", ...(validFactors.length ? validFactors.map(f => `- ${f.id}: ${f.label}`) : ["No patient factors are configured."]));
   if (validFactors.length) lines.push(`Selected: ${patient_factors.length ? patient_factors.join(", ") : "none"}.`);
@@ -240,6 +253,7 @@ export function getConsent({ id, context, patient_factors = [] }) {
     }
     const bNote = benefitsNote(proc.id, chosenContext);
     if (benefits.length && bNote) lines.push("", bNote);
+    if (proc.id === "VBAC") lines.push("", "Planned VBAC compared with planned repeat caesarean (ERCS). Figures from RCOG GTG45; population averages, not specific to your situation.");
     if (proc.id === "CS" && chosenContext === "elective") lines.push("", "Planned caesarean compared with planned vaginal birth. Population averages from NICE NG192 Appendix A (2021), not specific to your situation.");
     if (cfg.faq.length) lines.push("", "### FAQs", ...cfg.faq.map(f => `- **${f.q}**\n  ${f.a}`));
   }

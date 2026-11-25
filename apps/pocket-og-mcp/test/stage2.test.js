@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -18,7 +18,54 @@ async function call(name, args) {
   return client.callTool({ name, arguments: args });
 }
 const text = result => result.content.filter(c => c.type === "text").map(c => c.text).join("\n");
-afterEach(async () => Promise.all(clients.splice(0).map(async ({ client, server }) => { await client.close(); await server.close(); })));
+afterEach(async () => { vi.unstubAllEnvs(); await Promise.all(clients.splice(0).map(async ({ client, server }) => { await client.close(); await server.close(); })); });
+
+function procedureConfigLiterals(source) {
+  const marker = "const PROCEDURE_CONFIG =";
+  const start = source.indexOf(marker);
+  if (start < 0) throw new Error("PROCEDURE_CONFIG was not found");
+  const open = source.indexOf("{", start + marker.length);
+  let depth = 0, quote = null, lineComment = false, blockComment = false, escaped = false, close = -1;
+  for (let i = open; i < source.length; i++) {
+    const char = source[i], next = source[i + 1];
+    if (lineComment) { if (char === "\n") lineComment = false; continue; }
+    if (blockComment) { if (char === "*" && next === "/") { blockComment = false; i++; } continue; }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "/" && next === "/") { lineComment = true; i++; continue; }
+    if (char === "/" && next === "*") { blockComment = true; i++; continue; }
+    if (["'", '"', "`"].includes(char)) { quote = char; continue; }
+    if (char === "{") depth++;
+    if (char === "}" && --depth === 0) { close = i; break; }
+  }
+  if (close < 0) throw new Error("PROCEDURE_CONFIG object was not closed");
+  const object = source.slice(open, close + 1), literals = [];
+  quote = null; escaped = false; lineComment = false; blockComment = false;
+  for (let i = 0; i < object.length; i++) {
+    const char = object[i], next = object[i + 1];
+    if (lineComment) { if (char === "\n") lineComment = false; continue; }
+    if (blockComment) { if (char === "*" && next === "/") { blockComment = false; i++; } continue; }
+    if (!quote) {
+      if (char === "/" && next === "/") { lineComment = true; i++; continue; }
+      if (char === "/" && next === "*") { blockComment = true; i++; continue; }
+      if (["'", '"', "`"].includes(char)) { quote = char; var literalStart = i + 1; escaped = false; continue; }
+    } else if (escaped) escaped = false;
+    else if (char === "\\") escaped = true;
+    else if (char === quote) {
+      const raw = object.slice(literalStart, i);
+      if (!raw.includes("${")) {
+        try { literals.push(quote === '"' ? JSON.parse(`"${raw}"`) : raw.replace(/\\'/g, "'").replace(/\\n/g, "\n").replace(/\\\\/g, "\\")); }
+        catch { literals.push(raw); }
+      }
+      quote = null;
+    }
+  }
+  return literals.filter(Boolean);
+}
 
 function displayStrings(node) {
   const out = [node.title, node.text, ...(node.items ?? [])];
@@ -66,6 +113,13 @@ describe("Stage 2 MCP tools", () => {
     for (const input of ["Baseline rate (bpm)", "Baseline variability", "Decelerations", "Contractions"]) expect(text(classifier)).toContain(input);
   });
 
+  it("reports unused answers when a flowchart reaches its end", async () => {
+    const result = await call("get_flowchart", { id: "GTG42_SHOULDER", answers: Array(40).fill("1") });
+    expect(result.isError).not.toBe(true);
+    expect(text(result)).toMatch(/pathway ended at node/i);
+    expect(text(result)).toMatch(/\d+ answers? (?:was|were) unused/i);
+  });
+
   it("renders every reachable node field, checks every target, and never exposes shelved charts", async () => {
     for (const flow of Object.values(content.FLOWCHARTS)) {
       const result = await call("get_flowchart", { id: flow.id }); const output = text(result);
@@ -109,7 +163,10 @@ describe("Stage 2 MCP tools", () => {
         const result = await call("get_drug", { id_or_name: query }), output = text(result);
         expect(result.isError).not.toBe(true);
         for (const route of drug.routes ?? []) for (const value of Object.values(route)) if (typeof value === "string" && value) expect(output, `${drug.id}:${value}`).toContain(value);
-        for (const value of [...(drug.contraindications ?? []), ...(drug.cautions ?? []), drug.pregnancySafety, drug.bnfUrl, ...(drug.sources ?? []).flatMap(s => [s.label, s.href])].filter(Boolean)) expect(output, `${drug.id}:${value}`).toContain(value);
+        for (const value of [...(drug.contraindications ?? []), ...(drug.cautions ?? []), drug.pregnancySafety, drug.bnfUrl, ...(drug.sources ?? []).flatMap(s => [s.label, s.href])].filter(Boolean)) {
+          if (value.startsWith("/")) expect(output, `${drug.id}:${value}`).not.toContain(value);
+          else expect(output, `${drug.id}:${value}`).toContain(value);
+        }
         expect(output).toContain("BNF and local protocol");
       }
     }
@@ -164,6 +221,53 @@ describe("Stage 2 MCP tools", () => {
       }
     }
     expect(text(await call("get_consent", { id: "CS", context: "elective" })).slice(0, 800)).toContain("Caesarean Section");
+  });
+
+  it("mirrors every literal in the app consent procedure config", async () => {
+    const appSource = await readFile(new URL("../../pocket-og/src/components/ConsentPage.jsx", import.meta.url), "utf8");
+    const literals = procedureConfigLiterals(appSource);
+    const mirror = [];
+    for (const procedure of content.CONSENT_PROCEDURES) {
+      const config = await call("get_consent", { id: procedure.id });
+      const contexts = config.structuredContent.valid_contexts.map(v => v.id);
+      for (const context of (contexts.length ? contexts : [undefined])) mirror.push(text(await call("get_consent", { id: procedure.id, ...(context ? { context } : {}) })));
+    }
+    const output = mirror.join("\n");
+    // Explicit non-display values used to select content or style UI elements.
+    const allowed = new Set([
+      "CS", "OVD", "IOL", "SURG_MISC", "MED_MISC", "LAPAROSCOPY", "HYSTEROSCOPY", "ACS", "VBAC", "ECV", "GBS", "ECTOPIC", "LLETZ", "ASPIRIN",
+      "elective", "emergency", "operative", "forceps", "ventouse", "placenta_praevia", "breech", "previous_cs", "previous_vbac", "one_previous_cs", "two_previous_cs",
+      "what", "why", "alternatives", "decline", "a", "b", "cs", "vaginal", "ctx", "factors", "id", "type", "color", "dot", "rose", "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo", "violet", "purple", "fuchsia", "pink", "zinc", "slate", "gray", "white", "black",
+    ]);
+    for (const value of literals) expect(allowed.has(value) || output.includes(value), `PROCEDURE_CONFIG string literal not mirrored or allow-listed: ${JSON.stringify(value)}`).toBe(true);
+  });
+
+  it("formats relative document links with and without the app URL", async () => {
+    vi.stubEnv("POCKET_OG_APP_URL", "https://pocket.example/app");
+    const linked = text(await call("get_consent", { id: "CS" }));
+    expect(linked).toMatch(/https:\/\/pocket\.example\/app\/consent-sources\//);
+    const spacedPath = text(await call("get_consent", { id: "ACS" }));
+    expect(spacedPath).toContain("BJOG%20-%202022%20-%20Stock");
+    vi.stubEnv("POCKET_OG_APP_URL", "");
+    const unlinked = text(await call("get_consent", { id: "CS" }));
+    expect(unlinked).toContain("document available in the Pocket O&G app");
+    expect(unlinked).not.toMatch(/\]\(\//);
+  });
+
+  it("never returns markdown links or root-relative URLs from any tool", async () => {
+    vi.stubEnv("POCKET_OG_APP_URL", "");
+    const results = [
+      await call("list_guidelines", {}), await call("read_guideline", { code: "NG192" }),
+      await call("search", { query: "caesarean consent", limit: 5 }), await call("get_divergences", {}),
+      await call("list_flowcharts", {}), ...Object.values(content.FLOWCHARTS).map(flow => call("get_flowchart", { id: flow.id })),
+      await call("list_drugs", {}),
+      ...[...new Map(Object.values(content).filter(v => Array.isArray(v) && v.some(x => x && typeof x === "object" && x.routes && x.name && x.class)).flat().map(d => [d.id, d])).values()]
+        .filter(d => content.DRUG_SECTIONS.some(section => section.navId === d.id)).map(drug => call("get_drug", { id_or_name: drug.id })),
+      await call("list_consent", {}), ...content.CONSENT_PROCEDURES.map(procedure => call("get_consent", { id: procedure.id })),
+    ];
+    const output = JSON.stringify(await Promise.all(results));
+    expect(output).not.toMatch(/\]\(\//);
+    expect(output).not.toMatch(/(?:^|["\s:(])\/(?!\/)[A-Za-z0-9._~-]+(?:\/|\.[A-Za-z0-9]+)/);
   });
 
   it("searches all Stage 2 content by kind and every hit's follow-up tool succeeds", async () => {

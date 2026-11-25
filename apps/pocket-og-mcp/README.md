@@ -26,6 +26,8 @@ npm run dev
 
 The server listens on `http://localhost:4180/mcp` by default. Set `PORT` to use another port. `GET /health` returns `ok`. `npm run dev` builds the generated bundle before starting the server.
 
+Set `POCKET_OG_APP_URL` to the public Pocket O&G app base URL, without a trailing slash, to make app-hosted consent and drug source documents clickable in MCP results. Relative document paths are encoded and joined to this URL. If it is unset, results identify the document as available in the Pocket O&G app without returning a broken link.
+
 To run the smoke check, start the server in one terminal, then run `npm run smoke` in another.
 
 ## Claude Code
