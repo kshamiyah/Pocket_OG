@@ -8,8 +8,12 @@ A read-only Model Context Protocol server that exposes the guideline content shi
 - `read_guideline`: read a guideline table of contents and full text when it is at most 18,000 characters, or read one section by id.
 - `search`: search guideline sections and divergences using Pocket O&G's bundled BM25 search and synonyms.
 - `get_divergences`: list divergences or read all positions, newest first and at equal weight.
+- `list_flowcharts` / `get_flowchart`: list non-shelved pathways or render one in breadth-first order, or walk it using decision answers. A classifier reports the app inputs it needs.
+- `list_drugs` / `get_drug`: list Rx cards or read a complete card, including every route field, cautions and source link. Doses are for checking against the BNF and local protocol.
+- `list_consent` / `get_consent`: list procedures or read their counselling content. Context and patient-factor ids follow the app's selectors and logic; risk frequencies are preserved verbatim.
+- `search` accepts an optional `kind`: `guideline`, `divergence`, `flowchart`, `drug` or `consent`. Each hit names the tool and arguments to fetch the full result.
 
-Results are decision aids. Follow the source citations and check the full guideline and local protocol.
+Results are decision aids. Follow the source citations and check the full guideline and local protocol. Walk flowcharts in order without skipping steps. Quote drug doses and consent frequencies verbatim. Check drug doses against the BNF and local protocol.
 
 ## Run locally over HTTP
 

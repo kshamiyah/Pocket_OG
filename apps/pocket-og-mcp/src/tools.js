@@ -3,6 +3,7 @@ import {
   SHELVED_GUIDES, SHELVED_DIVERGENCES, READER_AVAILABLE, isShelvedGuide, isShelvedDivergence,
 } from "../generated/content.mjs";
 import { blockDisplayStrings, renderSection } from "./render.js";
+import { listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent } from "./stage2.js";
 
 export const FOOTER = "Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol.";
 export const FULL_GUIDE_LIMIT = 18000;
@@ -90,11 +91,37 @@ export function readGuideline({ code, section_id }) {
   return textResult(clinical(text, [sourceLabel(key)]), { code: key, sections: sections.length, full_text_included: body.length <= FULL_GUIDE_LIMIT });
 }
 
-export function searchContent({ query, limit = 8 }) {
-  const result = appSearch(query, SEARCH_INDEX);
-  const candidates = [...result.primary, ...result.fallback].filter(page =>
-    (page.gl && READER_AVAILABLE.has(page.gl) && !isShelvedGuide(page.gl)) || (page.id?.startsWith("differs-") && !isShelvedDivergence(page.id.slice(8)))
-  );
+function syntheticFlowchartIndex() {
+  const { FLOWCHARTS } = requireContent;
+  return Object.values(FLOWCHARTS).map(flow => {
+    const linked = flow.id.split("_")[0];
+    const nodeStrings = Object.values(flow.nodes).flatMap(n => [n.title, n.text, ...(n.items ?? []), ...(n.options ?? []).map(o => `${o.label} ${typeof o.sublabel === "string" ? o.sublabel : (o.sublabel ?? []).join(" ")}`)]).filter(Boolean);
+    const tokens = [flow.id, flow.title, flow.subtitle, linked, "flowchart pathway", ...nodeStrings];
+    const words = tokens.join(" ").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+    const page = {
+      id: `flowchart-${flow.id}`, kind: "flowchart", navId: flow.id, gl: linked,
+      title: flow.title, condition: flow.title, setting: flow.subtitle ?? "Flowchart",
+      tags: [...new Set(["flowchart", "pathway", ...[flow.id, linked].join(" ").toLowerCase().match(/[a-z0-9]+/g)])],
+      content: nodeStrings.map(value => ({ type: "text", value })),
+    };
+    const tagsLower = page.tags.map(t => t.toLowerCase());
+    const searchableContent = page.content.map(b => b.value).join(" ").toLowerCase();
+    const fallbackText = [page.title, page.condition, page.setting, ...page.tags].join(" ").toLowerCase();
+    return { page, titleLower: page.title.toLowerCase(), settingLower: page.setting.toLowerCase(), conditionLower: page.condition.toLowerCase(), tagsLower, tagsSet: new Set(tagsLower), tagsJoined: tagsLower.join(" · "), searchableContent, fallbackText, tokens: [...new Set(words)] };
+  });
+}
+import * as requireContent from "../generated/content.mjs";
+
+export function searchContent({ query, limit = 8, kind }) {
+  const flowIndex = syntheticFlowchartIndex();
+  const pool = [...SEARCH_INDEX, ...flowIndex];
+  const ranked = appSearch(query, pool);
+  const candidates = [...ranked.primary, ...ranked.fallback].filter(page => {
+    if (kind && page.kind !== kind && !(kind === "divergence" && page.id?.startsWith("differs-")) && !(kind === "guideline" && !page.kind && page.gl)) return false;
+    return (page.gl && READER_AVAILABLE.has(page.gl) && !isShelvedGuide(page.gl)) ||
+      (page.id?.startsWith("differs-") && !isShelvedDivergence(page.id.slice(8))) ||
+      ["flowchart", "drug", "consent"].includes(page.kind);
+  });
   const seen = new Set();
   const hits = candidates.filter(page => {
     const key = page.id;
@@ -102,25 +129,33 @@ export function searchContent({ query, limit = 8 }) {
     seen.add(key); return true;
   }).slice(0, limit).map(page => {
     const divergence = page.id.startsWith("differs-");
-    const code = page.gl ?? page.id.slice(8);
-    const issuer = divergence ? "Multiple sources" : GUIDELINES[page.gl]?.source;
+    const code = divergence ? page.id.slice(8) : page.gl;
     const excerpt = buildSearchExcerpt(page);
-    return {
+    const common = {
       section_id: page.id,
-      guideline_code: divergence ? null : page.gl,
-      issuer,
+      kind: page.kind ?? (divergence ? "divergence" : "guideline"),
       title: page.title,
       excerpt,
-      fetch_with: divergence ? "get_divergences" : "read_guideline",
-      ...(divergence ? { divergence_id: code } : {}),
+      ...(page.gl ? { guideline_code: page.gl } : {}),
     };
+    if (divergence) return { ...common, issuer: "Multiple sources", divergence_id: code, fetch_with: "get_divergences", arguments: { id: code } };
+    if (page.kind === "flowchart") return { ...common, fetch_with: "get_flowchart", arguments: { id: page.navId } };
+    if (page.kind === "drug") return { ...common, fetch_with: "get_drug", arguments: { id_or_name: page.navId } };
+    if (page.kind === "consent") return { ...common, fetch_with: "get_consent", arguments: { id: page.navId } };
+    return { ...common, issuer: GUIDELINES[page.gl]?.source, fetch_with: "read_guideline", arguments: { code: page.gl, section_id: page.id } };
   });
-  const text = hits.map((hit, i) => `${i + 1}. **${hit.title}**${hit.guideline_code ? ` (${hit.guideline_code}, ${hit.issuer})` : ` (${hit.issuer})`}\n   Section: \`${hit.section_id}\`\n   ${hit.excerpt}\n   Fetch full text with ${hit.fetch_with}${hit.divergence_id ? `({ id: "${hit.divergence_id}" })` : `({ code: "${hit.guideline_code}", section_id: "${hit.section_id}" })`}.`).join("\n\n");
+  const text = hits.map((hit, i) => `${i + 1}. **${hit.title}**${hit.guideline_code ? ` (${hit.guideline_code})` : ""} · ${hit.kind}\n   Section: \`${hit.section_id}\`\n   ${hit.excerpt}\n   Fetch with ${hit.fetch_with}(${JSON.stringify(hit.arguments)}).`).join("\n\n");
   const sources = hits.flatMap(hit => hit.guideline_code
     ? [sourceLabel(hit.guideline_code)]
-    : (DIVERGENCES[hit.divergence_id]?.positions ?? []).map(position => position.body));
-  return textResult(hits.length ? clinical(text, sources) : "No matching guideline sections or divergences found.", { hits });
+    : hit.kind === "divergence" ? (DIVERGENCES[hit.arguments.id]?.positions ?? []).map(position => position.body)
+    : hit.kind === "consent" ? [requireContent.CONSENT_PROCEDURES.find(p => p.id === hit.arguments.id)?.source]
+    : hit.kind === "drug" ? ["BNF", "local protocol"]
+    : hit.kind === "flowchart" ? [hit.guideline_code]
+    : []);
+  return textResult(hits.length ? clinical(text, sources) : "No matching Pocket O&G content found.", { hits });
 }
+
+export { listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent };
 
 export function listDivergences() {
   const list = DIVERGENCE_LIST.filter(d => !isShelvedDivergence(d.id)).map(d => ({ id: d.id, question: d.question, scope: d.scope }));

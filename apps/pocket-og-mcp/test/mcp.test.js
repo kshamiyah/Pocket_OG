@@ -103,8 +103,8 @@ describe("MCP tools", () => {
       expect(output(result)).toContain(FOOTER);
       for (const hit of hits) {
         const fetched = hit.fetch_with === "get_divergences"
-          ? await call(hit.fetch_with, { id: hit.divergence_id })
-          : await call(hit.fetch_with, { code: hit.guideline_code, section_id: hit.section_id });
+          ? await call(hit.fetch_with, hit.arguments ?? { id: hit.divergence_id })
+          : await call(hit.fetch_with, hit.arguments ?? { code: hit.guideline_code, section_id: hit.section_id });
         expect(fetched.isError).not.toBe(true);
       }
     }
