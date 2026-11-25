@@ -12,6 +12,12 @@ try {
     ["read_guideline", { code: "NG126", section_id: "ng126-miscarriage-management" }],
     ["search", { query: "recurrent miscarriage", limit: 3 }],
     ["get_divergences", { id: "antid-ectopic-under-12" }],
+    ["list_flowcharts", { guideline: "GTG50" }],
+    ["get_flowchart", { id: "GTG50_CORD" }],
+    ["list_drugs", { category: "Uterotonic" }],
+    ["get_drug", { id_or_name: "carboprost" }],
+    ["list_consent", {}],
+    ["get_consent", { id: "CS", context: "elective" }],
   ];
   for (const [name, args] of checks) {
     const result = await client.callTool({ name, arguments: args });
