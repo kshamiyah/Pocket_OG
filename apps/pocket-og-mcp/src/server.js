@@ -1,8 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { listGuidelines, readGuideline, searchContent, listDivergences, getDivergence, listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent } from "./tools.js";
+import { listGuidelines, readGuideline, searchContent, listDivergences, getDivergence, listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent, listCalculators, runCalculator, getPearls, listQuickref, getQuickref } from "./tools.js";
+import { CALCULATOR_SCENARIOS, VTE_RISK_FACTORS } from "../generated/content.mjs";
+import { CALCULATOR_INPUT_DESCRIPTIONS } from "./stage3.js";
 
-export const SERVER_INSTRUCTIONS = `Pocket O&G is a decision aid for UK obstetrics and gynaecology clinicians, drawn verbatim from national guidance. Always cite the sources returned with each result. Never add thresholds, doses or recommendations that are not in the returned text. Point the user to the full guideline and local protocol. Where sources differ, present every position with equal weight, newest first, and do not choose between them. For flowcharts, walk the pathway in order and do not skip steps. For drug cards, quote every dose verbatim and advise checking the BNF and local protocol. For consent, quote risk frequencies verbatim.`;
+export const SERVER_INSTRUCTIONS = `Pocket O&G is a decision aid for UK obstetrics and gynaecology clinicians, drawn verbatim from national guidance. Always cite the sources returned with each result. Never add thresholds, doses or recommendations that are not in the returned text. Point the user to the full guideline and local protocol. Where sources differ, present every position with equal weight, newest first, and do not choose between them. For flowcharts, walk the pathway in order and do not skip steps. For drug cards, quote every dose verbatim and advise checking the BNF and local protocol. For consent, quote risk frequencies verbatim. For calculators, never compute a score yourself: always call run_calculator, then quote the result and caveats verbatim.`;
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 
 export function createServer() {
@@ -25,7 +27,7 @@ export function createServer() {
     inputSchema: {
       query: z.string().min(1).describe("Search terms"),
       limit: z.number().int().min(1).max(20).default(8).describe("Maximum number of results, up to 20"),
-      kind: z.enum(["guideline", "divergence", "flowchart", "drug", "consent"]).optional().describe("Optional content type filter. Omit to search all supported types."),
+      kind: z.enum(["guideline", "divergence", "flowchart", "drug", "consent", "calculator", "pearl", "quickref"]).optional().describe("Optional content type filter. Omit to search all supported types."),
     },
     annotations: readOnly,
   }, args => searchContent(args));
@@ -71,5 +73,29 @@ export function createServer() {
     },
     annotations: readOnly,
   }, args => getConsent(args));
+  server.registerTool("list_calculators", {
+    description: "List each app calculator with its title, source, description and input fields, units and allowed values. IOL prioritiser is app-only.",
+    inputSchema: {}, annotations: readOnly,
+  }, () => listCalculators());
+  server.registerTool("run_calculator", {
+    description: `Run one of the Pocket O&G app calculators using its own scoring functions. Pass inputs as an object. Input schemas: ${CALCULATOR_SCENARIOS.map(s => `${s.id}: ${CALCULATOR_INPUT_DESCRIPTIONS[s.id]}`).join("; ")} VTE risk factor ids: ${VTE_RISK_FACTORS.map(f => f.id).join(", ")}. Use list_calculators to read this schema in a more structured form. Results include verbatim app result text, caveats, source and decision-aid framing.`,
+    inputSchema: {
+      id: z.enum(CALCULATOR_SCENARIOS.map(s => s.id)),
+      inputs: z.record(z.string(), z.unknown()).describe("Calculator-specific inputs documented by list_calculators"),
+    }, annotations: readOnly,
+  }, args => runCalculator(args));
+  server.registerTool("get_pearls", {
+    description: "List Pocket O&G pearls, optionally filter by a text query or guideline code. Returns the full pearl, detail, linked guideline and flowchart or calculator links, and source. Default 10 results, maximum 50.",
+    inputSchema: { query: z.string().optional(), guideline: z.string().optional(), limit: z.number().int().min(1).max(50).default(10) },
+    annotations: readOnly,
+  }, args => getPearls(args));
+  server.registerTool("list_quickref", {
+    description: "List Pocket O&G quick reference sections and their ids and titles.",
+    inputSchema: {}, annotations: readOnly,
+  }, () => listQuickref());
+  server.registerTool("get_quickref", {
+    description: "Render a complete Pocket O&G quick reference section, preserving all displayed strings.",
+    inputSchema: { id: z.string().describe("Section id from list_quickref") }, annotations: readOnly,
+  }, args => getQuickref(args));
   return server;
 }

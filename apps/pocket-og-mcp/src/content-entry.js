@@ -3,6 +3,9 @@ export { search, SEARCH_INDEX, expandQuery } from "../../pocket-og/src/search/en
 export { DIVERGENCE_SECTIONS } from "../../pocket-og/src/search/extraIndex.js";
 export { DRUG_SECTIONS, CONSENT_SECTIONS } from "../../pocket-og/src/search/extraIndex.js";
 export { FLOWCHARTS } from "../../pocket-og/src/data/flowcharts.js";
+export * from "../../pocket-og/src/data/calculator.js";
+export { PEARLS, pearlLinks } from "../../pocket-og/src/data/pearls.js";
+export { QUICKREF_SECTIONS } from "../../pocket-og/src/data/quickref.js";
 export * from "../../pocket-og/src/data/rx/antihypertensives.js";
 export * from "../../pocket-og/src/data/rx/uterotonics.js";
 export * from "../../pocket-og/src/data/rx/antiemetics.js";

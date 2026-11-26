@@ -11,9 +11,29 @@ A read-only Model Context Protocol server that exposes the guideline content shi
 - `list_flowcharts` / `get_flowchart`: list non-shelved pathways or render one in breadth-first order, or walk it using decision answers. A classifier reports the app inputs it needs.
 - `list_drugs` / `get_drug`: list Rx cards or read a complete card, including every route field, cautions and source link. Doses are for checking against the BNF and local protocol.
 - `list_consent` / `get_consent`: list procedures or read their counselling content. Context and patient-factor ids follow the app's selectors and logic; risk frequencies are preserved verbatim.
-- `search` accepts an optional `kind`: `guideline`, `divergence`, `flowchart`, `drug` or `consent`. Each hit names the tool and arguments to fetch the full result.
+- `list_calculators` / `run_calculator`: list calculator schemas or run one of the eight app calculators. Results quote the app's result, caveats and advisories, sources, PDF links and decision-aid framing.
+- `get_pearls`: read the app's pearls with their detail, guideline and active flowchart/calculator links. Supports a text query or guideline code, default limit 10 and maximum 50.
+- `list_quickref` / `get_quickref`: list or render the app's complete quick reference sections.
+- `search` accepts an optional `kind`: `guideline`, `divergence`, `flowchart`, `drug`, `consent`, `calculator`, `pearl` or `quickref`. Each hit names the follow-up tool and arguments to fetch the full result. Calculator hits point to `run_calculator` and `list_calculators`.
 
-Results are decision aids. Follow the source citations and check the full guideline and local protocol. Walk flowcharts in order without skipping steps. Quote drug doses and consent frequencies verbatim. Check drug doses against the BNF and local protocol.
+## Calculator inputs
+
+`run_calculator` accepts `{ id, inputs }`. `list_calculators` returns these schemas in tool output as well.
+
+| Calculator id | Input fields |
+| --- | --- |
+| `PUL` | `mode` (`quick` or `guided`); `hcg1`, `hcg2` in IU/L and `hoursBetween` in hours. Guided mode also takes `haemodynamicInstability`, `worseningPain`, `heavyBleeding` booleans and `tvsDone`; if TVS is done, provide `iupSeen` and `adnexalMassOrFreeFluid`. If TVS is non-diagnostic, provide both hCG values and interval. |
+| `ECTOPIC_DECISION` | `hcg` in IU/L, `massSize` in mm, booleans `clinicallyStable`, `significantPain`, `fetalHeartbeat`, `iupExcluded`, `canReturnFollowUp`; when `significantPain` is false, `painFree` is required. |
+| `EXPECTANT_SURVEILLANCE` | `day0`, `day2`, `day4`, `day7` hCG in IU/L. Optional guided symptom booleans: `haemodynamicInstability`, `worseningPain`, `heavyBleeding`. |
+| `MTX_SURVEILLANCE` | `day1`, `day4`, `day7` hCG in IU/L. Optional guided symptom booleans: `haemodynamicInstability`, `worseningPain`, `heavyBleeding`. |
+| `VTE_RISK` | `phase` (`antenatal` or `postnatal`), `riskFactorIds` from the ids returned by `list_calculators`, optional `weightKg` for the LMWH dose bands. The tool checks phase-specific ids and mutually exclusive BMI bands. |
+| `PUQE` | `nausea`, `vomiting`, `retching`, each an integer from 1 to 5 using the app's displayed answers. |
+| `RMI` | `features` array from `multilocular`, `solid`, `metastases`, `ascites`, `bilateral`; `postmenopausal` boolean; `ca125` in IU/ml. |
+| `CORD_GAS` | Required `aPh`; optional `aPco2` and `vPco2` in kPa, `aBd` in mmol/L, `vPh`, and `lactate` in mmol/L. |
+
+The IOL prioritiser is an app-only ward worklist, not an MCP calculator. Never calculate or adjust a score outside `run_calculator`; quote its result and caveats verbatim and retain the treating clinician decision-aid framing.
+
+Results are decision aids. Follow the source citations and check the full guideline and local protocol. Walk flowcharts in order without skipping steps. Quote drug doses and consent frequencies verbatim. Check drug doses against the BNF and local protocol. For calculators, always call `run_calculator`, never compute scores yourself, and quote its result and caveats verbatim.
 
 ## Run locally over HTTP
 
