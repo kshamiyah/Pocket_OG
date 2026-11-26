@@ -14,9 +14,9 @@ const commonFields = {
   ECTOPIC_DECISION: z.object({ hcg: finite, massSize: finite, clinicallyStable: yesNo, significantPain: yesNo, painFree: yesNo.optional(), fetalHeartbeat: yesNo, iupExcluded: yesNo, canReturnFollowUp: yesNo }),
   EXPECTANT_SURVEILLANCE: z.object({ day0: finite, day2: finite, day4: finite, day7: finite, haemodynamicInstability: yesNo.optional(), worseningPain: yesNo.optional(), heavyBleeding: yesNo.optional() }),
   MTX_SURVEILLANCE: z.object({ day1: finite, day4: finite, day7: finite, haemodynamicInstability: yesNo.optional(), worseningPain: yesNo.optional(), heavyBleeding: yesNo.optional() }),
-  VTE_RISK: z.object({ phase: z.enum(["antenatal", "postnatal"]), riskFactorIds: z.array(z.string()).refine(values => new Set(values).size === values.length, "must not contain duplicate ids"), weightKg: finite.optional() }),
+  VTE_RISK: z.object({ phase: z.enum(["antenatal", "postnatal"]), riskFactorIds: z.array(z.string().max(100)).max(200).refine(values => new Set(values).size === values.length, "must not contain duplicate ids"), weightKg: finite.optional() }),
   PUQE: z.object({ nausea: z.number().int().min(1).max(5), vomiting: z.number().int().min(1).max(5), retching: z.number().int().min(1).max(5) }),
-  RMI: z.object({ features: z.array(z.enum(["multilocular", "solid", "metastases", "ascites", "bilateral"])).refine(values => new Set(values).size === values.length, "must not contain duplicate feature ids"), postmenopausal: yesNo, ca125: finite }),
+  RMI: z.object({ features: z.array(z.enum(["multilocular", "solid", "metastases", "ascites", "bilateral"])).max(5).refine(values => new Set(values).size === values.length, "must not contain duplicate feature ids"), postmenopausal: yesNo, ca125: finite }),
   CORD_GAS: z.object({ aPh: finite, aPco2: finite.optional(), aBd: finite.nonnegative().optional(), vPh: finite.optional(), vPco2: finite.optional(), lactate: finite.optional() }),
 };
 
