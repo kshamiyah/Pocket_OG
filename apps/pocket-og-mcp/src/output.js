@@ -8,7 +8,8 @@ function encodePath(path) {
 export function renderUrl(label, url) {
   if (!url) return label;
   if (/^[a-z][a-z\d+.-]*:/i.test(url) || url.startsWith("//")) return `[${label}](${url})`;
-  const appUrl = process.env.POCKET_OG_APP_URL?.replace(/\/$/, "");
+  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const appUrl = (process.env.POCKET_OG_APP_URL || (productionHost ? `https://${productionHost}` : "")).replace(/\/$/, "");
   if (!appUrl) return `${label} (document available in the Pocket O&G app)`;
   const relative = url.startsWith("/") ? url : `/${url}`;
   const match = relative.match(/^([^?#]*)([?#].*)?$/);

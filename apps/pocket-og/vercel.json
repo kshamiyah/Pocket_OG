@@ -1,0 +1,11 @@
+{
+  "installCommand": "cd ../.. && npm install",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/mcp.js": {
+      "includeFiles": "../pocket-og-mcp/**",
+      "maxDuration": 10
+    }
+  }
+}

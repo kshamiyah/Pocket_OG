@@ -29,7 +29,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Don't serve the SPA shell for real files opened as navigations
         // (e.g. guideline PDFs in a new tab) — let them hit the actual asset.
-        navigateFallbackDenylist: [/^\/guidelines\//, /\.pdf$/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/guidelines\//, /\.pdf$/],
       },
       manifest: {
         name: 'Pocket O&G',

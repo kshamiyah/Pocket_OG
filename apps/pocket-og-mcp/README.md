@@ -35,6 +35,53 @@ The IOL prioritiser is an app-only ward worklist, not an MCP calculator. Never c
 
 Results are decision aids. Follow the source citations and check the full guideline and local protocol. Walk flowcharts in order without skipping steps. Quote drug doses and consent frequencies verbatim. Check drug doses against the BNF and local protocol. For calculators, always call `run_calculator`, never compute scores yourself, and quote its result and caveats verbatim.
 
+## Production
+
+The hosted MCP endpoint is `https://pocketog.vercel.app/api/mcp`. It is served
+by the existing Pocket O&G Vercel app project. The app build generates the MCP
+content bundle first, so guideline and app content updates are included with
+each app deployment.
+
+### Claude.ai
+
+Open **Settings → Connectors → Add custom connector** and enter:
+
+```text
+https://pocketog.vercel.app/api/mcp
+```
+
+### Claude Code
+
+```sh
+claude mcp add --transport http pocket-og https://pocketog.vercel.app/api/mcp
+```
+
+### Claude Desktop
+
+In Claude Desktop, open **Settings → Connectors → Add custom connector** and
+use `https://pocketog.vercel.app/api/mcp`. If your Desktop version does not
+show custom connectors, use the remote MCP bridge in its configuration file:
+
+```json
+{
+  "mcpServers": {
+    "pocket-og": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://pocketog.vercel.app/api/mcp"]
+    }
+  }
+}
+```
+
+The public endpoint has no sign-in. It rejects request bodies over 64 KB,
+limits selected string inputs to 500 characters for searches and 100
+characters for ids, and limits answer and factor arrays to 200 items. Each
+serverless instance also applies a best-effort limit of 60 requests per minute
+per forwarded IP address. That in-memory limit is not shared between Vercel
+instances, so a Vercel Firewall rate-limit rule is still needed for a reliable
+public limit. `GET` and `DELETE` return 405, and `OPTIONS` returns 204; the
+endpoint does not provide an SSE stream.
+
 ## Run locally over HTTP
 
 From this workspace directory:
@@ -46,11 +93,16 @@ npm run dev
 
 The server listens on `http://localhost:4180/mcp` by default. Set `PORT` to use another port. `GET /health` returns `ok`. `npm run dev` builds the generated bundle before starting the server.
 
-Set `POCKET_OG_APP_URL` to the public Pocket O&G app base URL, without a trailing slash, to make app-hosted consent and drug source documents clickable in MCP results. Relative document paths are encoded and joined to this URL. If it is unset, results identify the document as available in the Pocket O&G app without returning a broken link.
+Set `POCKET_OG_APP_URL` to the public Pocket O&G app base URL, without a
+trailing slash, to make app-hosted consent and drug source documents clickable
+in MCP results. On Vercel, the server defaults to the production domain using
+`VERCEL_PROJECT_PRODUCTION_URL`. Outside Vercel, if the setting is unset,
+results identify the document as available in the Pocket O&G app without
+returning a broken link.
 
 To run the smoke check, start the server in one terminal, then run `npm run smoke` in another.
 
-## Claude Code
+## Claude Code locally
 
 With the local HTTP server running:
 
@@ -73,4 +125,3 @@ Build the content bundle first with `npm run build:content`. In Claude Desktop's
 }
 ```
 
-Stage 4 handles deployment and rate limiting. This stage does not deploy the server.
