@@ -7,7 +7,7 @@ import { shouldTryPhraseParse } from "../utils/admitPhraseParse";
 import { fmtAge, clock } from "../utils/time";
 import {
   ACTION_ALERTS, DECLINABLE, STILL_HERE, STAGES, STAGE_SHORT, capitalise, currentOxytocin, fixLabel, lastCTG, lastVE, obsStatus, obsTracked,
-  parityWithHistory, riskShort, stageLabel, canIgnore, suggestedStage, isKnownRiskFlag,
+  parityWithHistory, riskShort, stageLabel, canIgnore, suggestedStage, secondStageUnlocked, isKnownRiskFlag,
 } from "../utils/bedModel";
 import { shortLabel, tidy } from "../utils/triage";
 import { useRules } from "../ui/rulesContext";
@@ -340,8 +340,9 @@ export default function BedSheet({ bed, t, now, onClose, onEdit, onCTGConcern, o
       )}
 
       <div>
-        <Label tight hint="Latent/Active from VE; tap later phases or Delivered">Phase</Label>
+        <Label tight hint="Latent/Active from VE; passive and pushing from 10 cm">Phase</Label>
         {(() => {
+          const secondOk = secondStageUnlocked(bed);
           const inferred = ve?.dilation != null ? suggestedStage(bed, ve.dilation) : null;
           const stripeClass = (selected, veFit) => selected
             ? "bg-claude-600 text-white"
@@ -357,10 +358,10 @@ export default function BedSheet({ bed, t, now, onClose, onEdit, onCTGConcern, o
                   const selected = bed.labourStage === st;
                   const veFit = inferred === st;
                   const label = STAGE_BAR[st] ?? STAGE_SHORT[st];
-                  if (idx < 2) {
+                  if (idx < 2 || (idx >= 2 && !secondOk && !selected)) {
                     return (
-                      <div key={st} role="status" aria-current={selected ? "step" : undefined}
-                        className={`min-h-10 px-1 flex items-center justify-center text-xs font-semibold text-center ${stripeClass(selected, veFit)}`}>
+                      <div key={st} role="status" aria-current={selected ? "step" : undefined} aria-disabled={idx >= 2 && !secondOk ? true : undefined}
+                        className={`min-h-10 px-1 flex items-center justify-center text-xs font-semibold text-center ${stripeClass(selected, veFit)} ${idx >= 2 && !secondOk ? "opacity-40" : ""}`}>
                         {label}
                       </div>
                     );
@@ -379,6 +380,9 @@ export default function BedSheet({ bed, t, now, onClose, onEdit, onCTGConcern, o
               </div>
               {showVeHint && (
                 <p className={`${TYPE_META} mt-1`}>Latest VE {ve.dilation} cm fits <b>{STAGE_SHORT[inferred]}</b>. Log VE to update.</p>
+              )}
+              {!secondOk && (
+                <p className={`${TYPE_META} mt-1`}>Passive and pushing unlock at <b>10 cm</b> on the latest VE{ve?.dilation != null ? ` (now ${ve.dilation} cm)` : ""}.</p>
               )}
             </>
           );

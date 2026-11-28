@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, typeTimeDigit, vesGoDown, withInferredStage } from "./quickHandover.js"
+import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeTimeDigit, vesGoDown, withInferredStage } from "./quickHandover.js"
 import { computeAlerts } from "./wardAlerts.js"
 
 const NOW = new Date(2024, 5, 1, 14, 0).getTime() // 14:00 local
@@ -89,6 +89,11 @@ describe("stage from VEs", () => {
   })
   it("bedFromCard uses inference when stage was skipped", () => {
     expect(bedFromCard(full({ stage: null, ves: [{ dil: 5, hhmm: "1100" }] }), NOW).labourStage).toBe("Active first stage")
+  })
+  it("unlocks passive and pushing only from 10 cm on the latest VE", () => {
+    expect(secondStageUnlockedCard(full({ ves: [{ dil: 9, hhmm: "1000" }] }), NOW)).toBe(false)
+    expect(secondStageUnlockedCard(full({ ves: [{ dil: 10, hhmm: "1000" }] }), NOW)).toBe(true)
+    expect(secondStageUnlockedCard(full({ stage: "Active second stage", ves: [{ dil: 6, hhmm: "1000" }] }), NOW)).toBe(true)
   })
 })
 

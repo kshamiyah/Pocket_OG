@@ -15,7 +15,7 @@ const EFFECT_HINT = { alert: "alert", CTG: "CTG", handover: "handover" };
  * Type-ahead for risks; with `admit`, also ROM, liquor and epidural (former Extras).
  */
 export default function RiskQuickAdd({
-  values, onChange, backLabel = "Admit", compact = false, onBrowse = null,
+  values, onChange, backLabel = "Admit", compact = false, admitWizard = false, onBrowse = null,
   admit = null, flash = null,
 }) {
   const [q, setQ] = useState("");
@@ -47,11 +47,11 @@ export default function RiskQuickAdd({
     }
   };
 
-  const onKeyDown = e => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    if (admit?.onPhrase && shouldTryPhraseParse(q)) {
-      const applied = admit.onPhrase(q);
+  const commitQuery = () => {
+    const trimmed = q.trim();
+    if (!trimmed) return;
+    if (admit?.onPhrase && shouldTryPhraseParse(trimmed)) {
+      const applied = admit.onPhrase(trimmed);
       if (applied) {
         setQ("");
         setParseWarn(null);
@@ -61,18 +61,29 @@ export default function RiskQuickAdd({
       setParseWarn("Could not parse that line. Use spaces between parts (P1 36+4 spont 5cm 1200…).");
       return;
     }
-    const hit = admit ? pickBestAdmit(q, ctx) : null;
-    const riskHit = !admit ? pickBestRisk(q, values) : null;
+    const hit = admit ? pickBestAdmit(trimmed, ctx) : null;
+    const riskHit = !admit ? pickBestRisk(trimmed, values) : null;
     if (hit?.kind === "cmd") apply(hit);
     else if (hit?.kind === "risk") addRisk(hit.value);
     else if (riskHit) addRisk(riskHit);
-    else if (customOk) addRisk(q.trim());
+    else if (hits[0]?.score >= 50) apply(hits[0]);
+    else if (customOk) addRisk(trimmed);
   };
 
-  const inputCls = compact ? `${INPUT} !h-10 text-sm flex-1 min-w-0` : `${INPUT} text-base`;
-  const listPanel = compact
-    ? `${CARD} overflow-hidden divide-y divide-gray-200 dark:divide-gray-800 mt-1.5`
-    : `${CARD} overflow-hidden divide-y divide-gray-200 dark:divide-gray-800`;
+  const onKeyDown = e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    commitQuery();
+  };
+
+  const inputCls = admitWizard
+    ? "flex-1 min-w-0 h-11 px-3.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500"
+    : compact ? `${INPUT} !h-10 text-sm flex-1 min-w-0` : `${INPUT} text-base`;
+  const listPanel = admitWizard
+    ? "mt-2 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden divide-y divide-gray-200 dark:divide-gray-800 bg-white dark:bg-gray-950"
+    : compact
+      ? `${CARD} overflow-hidden divide-y divide-gray-200 dark:divide-gray-800 mt-1.5`
+      : `${CARD} overflow-hidden divide-y divide-gray-200 dark:divide-gray-800`;
   const suggestions = q.trim() && hits.length > 0 && (
     <div className={listPanel}>
       {hits.map(h => (
@@ -80,7 +91,7 @@ export default function RiskQuickAdd({
           className="w-full min-h-11 px-3 flex items-center gap-2 text-left active:bg-gray-100 dark:active:bg-gray-900">
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-semibold text-gray-900 dark:text-white">{h.short}</span>
-            {!compact && h.label && <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{h.label}</span>}
+            {(!compact || admitWizard) && h.label && <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">{h.label}</span>}
           </span>
           <span className="shrink-0 text-[10px] font-semibold uppercase text-gray-400">{EFFECT_HINT[h.effect] ?? ""}</span>
         </button>
@@ -104,36 +115,39 @@ export default function RiskQuickAdd({
           </button>
         </div>
       )}
+      <form
+        className="flex gap-2 items-center"
+        onSubmit={e => { e.preventDefault(); commitQuery(); }}
+      >
+        <input
+          ref={inputRef}
+          id={compact ? "risk-typeahead-admit" : "risk-typeahead"}
+          type="text"
+          inputMode={compact && admit ? "text" : "search"}
+          autoComplete="off"
+          enterKeyHint={compact && admit ? "go" : "done"}
+          maxLength={120}
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={admitWizard ? "P1 SVD 36+4 spont 5cm 1200 epidural GDM" : compact ? "P1 SVD 36+4 spont 5cm 1200 no synto 6/10 epidural GDM" : "Type GDM, PIH, PET, IUGR, GBS…"}
+          aria-label={compact && admit ? "Type admit details or risks" : "Type a risk or extra"}
+          className={inputCls}
+        />
+        {(compact || admitWizard) && (
+          <button type="button" onClick={openBrowse} aria-label="Browse all risks"
+            className={`shrink-0 min-h-11 px-3.5 rounded-xl border text-xs font-semibold text-claude-700 dark:text-claude-400 ${admitWizard ? "border-claude-200 dark:border-claude-900 bg-claude-50 dark:bg-claude-950/50" : "border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900"}`}>
+            All risks
+          </button>
+        )}
+      </form>
       <div>
-        <div className="flex gap-2 items-center">
-          <input
-            ref={inputRef}
-            id={compact ? "risk-typeahead-admit" : "risk-typeahead"}
-            type="search"
-            inputMode="search"
-            autoComplete="off"
-            enterKeyHint="done"
-            maxLength={120}
-            value={q}
-            onChange={e => setQ(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={compact ? "P1 SVD 36+4 spont 5cm 1200 no synto 6/10 epidural GDM" : "Type GDM, PIH, PET, IUGR, GBS…"}
-            aria-label={compact && admit ? "Type admit details or risks" : "Type a risk or extra"}
-            className={inputCls}
-          />
-          {compact && (
-            <button type="button" onClick={openBrowse} aria-label="Browse all risks"
-              className="shrink-0 min-h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-xs font-semibold text-claude-700 dark:text-claude-400">
-              All
-            </button>
-          )}
-        </div>
         {suggestions}
         {flash && (
-          <p className="mt-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400" role="status">{flash}</p>
+          <p className={`mt-2 text-xs font-semibold rounded-lg px-2.5 py-2 ${admitWizard ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900" : "text-emerald-700 dark:text-emerald-400"}`} role="status">{flash}</p>
         )}
         {parseWarn && (
-          <p className="mt-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400" role="status">{parseWarn}</p>
+          <p className={`mt-2 text-xs font-semibold rounded-lg px-2.5 py-2 ${admitWizard ? "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-900" : "text-amber-700 dark:text-amber-400"}`} role="status">{parseWarn}</p>
         )}
         {customOk && (
           <button type="button" onClick={() => addRisk(q.trim())} className={customBtnCls}>
@@ -145,7 +159,7 @@ export default function RiskQuickAdd({
         <p className={TYPE_META}>{compact ? "No match" : "No match. Try PET, PIH, or Browse all."}</p>
       )}
       {(values.length > 0 || admit?.epidural || admit?.rom?.on) && (
-        <div className={`flex flex-wrap gap-1 ${compact ? "mt-1.5" : "gap-1.5"}`}>
+        <div className={`flex flex-wrap gap-1.5 ${compact || admitWizard ? "mt-2" : "gap-1.5"}`}>
           {values.map(v => (
             <button key={v} type="button" onClick={() => remove(v)} aria-label={`Remove ${riskShort(v)}`}
               className={`${extraChip} bg-claude-50 dark:bg-claude-950/40 border-claude-200 dark:border-claude-800 text-claude-800 dark:text-claude-300`}>
@@ -177,7 +191,7 @@ export default function RiskQuickAdd({
 
   return (
     <>
-      <div className={compact ? "space-y-1.5" : "space-y-2"}>{body}</div>
+      <div className={admitWizard ? "space-y-0" : compact ? "space-y-1.5" : "space-y-2"}>{body}</div>
       {!onBrowse && sp.page && (
         <RisksPage backLabel={backLabel} values={values} onChange={onChange} onClose={sp.close} closing={sp.closing} onClosed={sp.closed} />
       )}

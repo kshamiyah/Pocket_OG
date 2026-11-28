@@ -306,6 +306,13 @@ export function suggestedStage(bed, dilation) {
   return null;
 }
 
+/** Passive / pushing picks are allowed only once the latest VE is fully (10 cm), unless she is already in second stage. */
+export function secondStageUnlocked(bed) {
+  if (STAGES.indexOf(bed.labourStage) >= 2) return true;
+  const ve = lastVE(bed);
+  return (ve?.dilation ?? 0) >= 10;
+}
+
 export function editVE(bed, ve) {
   return { ves: (bed.ves ?? []).map(v => (v.id === ve.id ? ve : v)) };
 }

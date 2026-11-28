@@ -7,7 +7,7 @@ import { resolveWhen } from "./time";
 
 export const PUSHING = "Active second stage";
 
-export const QUICK_STEPS = ["bed", "parity", "gest", "onset", "ve", "synto", "stage"];
+export const QUICK_STEPS = ["bed", "parity", "gest", "onset", "ve", "synto", "stage", "extras"];
 
 export function emptyCard() {
   return {
@@ -105,6 +105,14 @@ export function inferStageFromVEs(c, now = Date.now()) {
   if (latest.dil >= 10) return "Passive second stage";
   if (latest.dil >= 4) return "Active first stage";
   return "Latent";
+}
+
+/** Same rule as secondStageUnlocked on the board: latest VE 10 cm, or phase already passive/pushing. */
+export function secondStageUnlockedCard(c, now = Date.now()) {
+  if (c.stage === "Passive second stage" || c.stage === PUSHING) return true;
+  if (c.noVE || !c.ves.length) return false;
+  const latest = cardVEs(c, now).at(-1);
+  return (latest?.dil ?? 0) >= 10;
 }
 
 /** Set stage from VEs when the clinician has not picked a phase yet. */

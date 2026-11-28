@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 import { splitIgnored, triageBed, triageWard, wardSummary, nextDue, tidy, shortLabel } from "./triage.js"
-import { addVE, suggestedStage, fixAlert, stampObs, obsStatus, setStage } from "./bedModel.js"
+import { addVE, suggestedStage, secondStageUnlocked, fixAlert, stampObs, obsStatus, setStage } from "./bedModel.js"
 import { resolveWhen } from "./time.js"
 
 const MIN  = 60 * 1000
@@ -133,6 +133,12 @@ describe("bed helpers", () => {
     expect(suggestedStage(activeBed({ labourStage: "Latent" }), 3)).toBeNull()
     expect(suggestedStage(activeBed(), 10)).toBe("Passive second stage")
     expect(suggestedStage(activeBed({ labourStage: "Active second stage" }), 10)).toBeNull()
+  })
+
+  it("locks passive and pushing until the latest VE is 10 cm", () => {
+    expect(secondStageUnlocked(activeBed({ ves: [{ id: "v1", time: t(HOUR), dilation: 9 }] }))).toBe(false)
+    expect(secondStageUnlocked(activeBed({ ves: [{ id: "v1", time: t(HOUR), dilation: 10 }] }))).toBe(true)
+    expect(secondStageUnlocked(activeBed({ labourStage: "Passive second stage", ves: [{ id: "v1", time: t(HOUR), dilation: 6 }] }))).toBe(true)
   })
 
   it("stamps pulse, BP and temperature together", () => {

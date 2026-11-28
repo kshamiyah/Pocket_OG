@@ -86,6 +86,14 @@
     animation: row-flash 1.2s ease-out both;
   }
 
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .animate-sheet-up, .animate-fade-in, .animate-row-flash, .animate-toast-enter, .animate-push-in, .animate-push-out { animation: none; }
   }

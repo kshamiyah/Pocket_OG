@@ -9,7 +9,7 @@ import { BIRTH_MODES, BIRTH_SHORT, IND_METHODS, ONSETS, STAGES, parityShort, pre
 import { getUnitSettings } from "../data/unitSettings";
 import { clock } from "../utils/time";
 import {
-  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, typeTimeDigit, vesGoDown, withInferredStage,
+  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeTimeDigit, vesGoDown, withInferredStage,
 } from "../utils/quickHandover";
 import { applyPhraseToCard, parseAdmitPhrase, phraseActionSummary, recoverBedIfPhraseMistake } from "../utils/admitPhraseParse";
 import { isAdmitPhraseText } from "../utils/riskSearch";
@@ -22,7 +22,7 @@ const STAGE_PICK = STAGES.filter(s => s !== "Active first stage");
 const ONSET_BTN = { Spontaneous: "Spont", Induced: "IOL", PPROM: "PPROM" };
 const BIRTH_ORD = ["1st", "2nd", "3rd", "4th"];
 const BIRTH_LABEL = { SVD: "SVD", Instrumental: "Instrumental", "Emergency CS": "Em CS", "Elective CS": "El CS" };
-const STEP_LABEL = { bed: "Bed", parity: "Parity", gest: "Gestation", stage: "Phase", onset: "Onset", ve: "VEs", synto: "Synto" };
+const STEP_LABEL = { bed: "Bed", parity: "Parity", gest: "Gestation", stage: "Phase", onset: "Onset", ve: "VEs", synto: "Synto", extras: "Extras" };
 
 const norm = x => String(x ?? "").trim().toLowerCase();
 const hmText = (hhmm, now) => {
@@ -108,7 +108,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
   const syntoReady = c => c.contractions != null && (!c.oxy.on || (c.oxy.dose && c.oxy.hhmm));
   const done = (c, s) => s === "bed" ? !!c.bed : s === "parity" ? !!c.parity && prevBirthsReady(c.parity, c.prevBirths) : s === "gest" ? !!cardGestation(c)
     : s === "stage" ? !!c.stage : s === "onset" ? !!cardOnset(c) : s === "ve" ? c.noVE || c.ves.length > 0
-    : s === "synto" ? syntoReady(c) : true;
+    : s === "synto" ? syntoReady(c) : s === "extras" ? c.skipped.includes("extras") : true;
   const goTo = s => { setVeDil(null); setTimeFor(null); if (s !== step) { setHist(h => [...h, step]); setStep(s); } };
   const finishOnset = c => {
     setTimeFor(null);
@@ -171,7 +171,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
       const open = QUICK_STEPS.find(s => !done(next, s) && !next.skipped.includes(s));
       goTo(open ?? QUICK_STEPS.at(-1));
     }
-    return summary;
+    return true;
   };
 
   const ensureLscsFlag = (flags, mode) => (
@@ -181,7 +181,9 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
     const n = prevBirthsNeeded(card.parity);
     const births = Array.from({ length: n }, (_, k) => card.prevBirths?.[k] ?? null);
     births[i] = births[i] === mode ? null : mode;
-    patch({ prevBirths: births, flags: ensureLscsFlag(card.flags, births[i]) });
+    const next = { prevBirths: births, flags: ensureLscsFlag(card.flags, births[i]) };
+    if (prevBirthsReady(card.parity, births)) answer({ ...next, parity: card.parity }, "parity");
+    else patch(next);
   };
 
   const applyAdmitCmd = hit => {
@@ -239,7 +241,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
       <div className="flex items-center gap-2 min-w-0">
         <button type="button" onClick={back} disabled={step === "bed" && !hist.length} aria-label="Back to the previous question"
           className="shrink-0 min-h-9 px-3 rounded-full border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-sm font-semibold text-gray-700 dark:text-gray-200 disabled:opacity-30">‹ Back</button>
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 truncate">{title}</h3>
+        <h3 className="text-sm font-semibold text-gray-900 dark:text-white truncate">{title}</h3>
       </div>
       {right ?? (canSkip && <button type="button" onClick={later} className="shrink-0 min-h-9 px-2 text-sm font-semibold text-gray-500 dark:text-gray-400 underline underline-offset-4">Later</button>)}
     </div>
@@ -268,6 +270,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
             className="flex-1 min-w-0 h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white" />
           <button type="submit" className={`${BTN} ${BTN_SECONDARY} !min-h-11`}>Use</button>
         </form>
+        <p className={`${TYPE_META} text-center`}>Risks and a full handover line are on <span className="font-semibold text-gray-700 dark:text-gray-300">Extras</span> at the end.</p>
       </>
     );
   } else if (step === "parity") {
@@ -297,8 +300,6 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
                 </div>
               </div>
             ))}
-            <Key className="w-full" onClick={() => answer({ parity: card.parity, prevBirths: births })}
-              disabled={!prevBirthsReady(card.parity, births)}>Continue</Key>
           </div>
         )}
       </>
@@ -379,25 +380,68 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
         {(() => {
           const inf = inferStageFromVEs(card, now);
           const latest = cardVEs(card, now).at(-1);
-          return inf && latest ? (
-            <p className={`${TYPE_META} -mt-1`}>Latest VE {latest.dil} cm → {STAGE_BTN[inf]}. Change if she is pushing or still latent.</p>
-          ) : null;
+          const secondOk = secondStageUnlockedCard(card, now);
+          return (
+            <>
+              {inf && latest ? (
+                <p className={`${TYPE_META} -mt-1`}>Latest VE {latest.dil} cm → {STAGE_BTN[inf]}. Change if she is pushing or still latent.</p>
+              ) : null}
+              {!secondOk && (
+                <p className={`${TYPE_META} -mt-1`}>Passive 2nd and Pushing need a <b>10 cm</b> VE{latest ? ` (latest ${latest.dil} cm)` : card.noVE ? " (none logged)" : ""}.</p>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                {STAGE_PICK.map(s => {
+                  const secondPick = s === "Passive second stage" || s === PUSHING;
+                  const disabled = secondPick && !secondOk;
+                  return (
+                    <Key key={s} on={card.stage === s} disabled={disabled} onClick={() => {
+                      if (disabled) return;
+                      // Pushing asks for its start time first: the alerts run from it.
+                      if (s === PUSHING && !card.pushHHMM) { patch({ stage: s }); setTimeFor("push"); }
+                      else answer({ stage: s });
+                    }}>{STAGE_BTN[s]}</Key>
+                  );
+                })}
+              </div>
+            </>
+          );
         })()}
-        <div className="grid grid-cols-2 gap-2">
-          {STAGE_PICK.map(s => (
-            <Key key={s} on={card.stage === s} onClick={() => {
-              // Pushing asks for its start time first: the alerts run from it.
-              if (s === PUSHING && !card.pushHHMM) { patch({ stage: s }); setTimeFor("push"); }
-              else answer({ stage: s });
-            }}>{STAGE_BTN[s]}</Key>
-          ))}
-        </div>
         {card.stage === PUSHING && (
           <button type="button" onClick={() => setTimeFor("push")}
             className={`w-full min-h-10 px-3 rounded-lg border text-left text-sm ${card.pushHHMM ? "border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300" : "border-red-300 dark:border-red-900 text-red-700 dark:text-red-400"}`}>
             <b>Pushing since:</b> {card.pushHHMM ? hmText(card.pushHHMM, now) : "needed, tap to type"}
           </button>
         )}
+      </>
+    );
+  } else if (step === "extras") {
+    question = (
+      <>
+        {head("Extras", false, (
+          <button type="button" onClick={later} className="shrink-0 min-h-9 px-3 rounded-full border border-gray-200 dark:border-gray-800 text-sm font-semibold text-gray-600 dark:text-gray-300">
+            Skip
+          </button>
+        ))}
+        {card.bed ? (
+          <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-gradient-to-b from-gray-50 to-white dark:from-gray-900/80 dark:to-gray-950 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-200/80 dark:border-gray-800">
+              <p className="text-sm font-semibold text-gray-900 dark:text-white">Type or pick</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
+                One line can fill parity, gestation, VE, synto, epidural and risks. Tap <span className="font-semibold">Go</span> on the keyboard.
+              </p>
+            </div>
+            <div className="p-4">
+              <RiskQuickAdd compact admitWizard values={card.flags} onChange={flags => patch({ flags })} backLabel="Admit"
+                onBrowse={() => riskBrowse.open("risks")} flash={phraseFlash}
+                admit={{ epidural: card.epidural, rom: card.rom, onCommand: applyAdmitCmd, onPhrase: applyAdmitPhrase }} />
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-gray-300 dark:border-gray-700 px-4 py-8 text-center">
+            <p className={`${TYPE_META}`}>Choose a <button type="button" onClick={() => goTo("bed")} className="font-semibold text-claude-700 dark:text-claude-400 underline underline-offset-2">bed</button> first, then return here.</p>
+          </div>
+        )}
+        <Key className="w-full text-sm font-semibold" onClick={() => answer({ skipped: [...new Set([...card.skipped, "extras"])] }, "extras")}>Continue</Key>
       </>
     );
   } else if (step === "onset") {
@@ -525,11 +569,18 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
     synto: syntoReady(card)
       ? `${card.oxy.on ? `Synto ${card.oxy.dose}` : "No synto"}${card.contractions != null ? ` · ${card.contractions}/10` : ""}`
       : null,
+    extras: (() => {
+      const bits = [];
+      if (card.flags?.length) bits.push(`${card.flags.length} risk${card.flags.length === 1 ? "" : "s"}`);
+      if (card.epidural) bits.push("Epidural");
+      if (card.rom?.on) bits.push(card.rom.type === "AROM" ? "AROM" : "SROM");
+      return bits.length ? bits.join(", ") : null;
+    })(),
   };
 
   return (
-    <Sheet open onClose={close} title={editingId ? `Correcting bed ${editingBed}` : iolEntry ? `Admit ${iolEntry.initials} from IOL queue` : "Admit"}
-      sub={iolEntry ? "Pre-filled from the queue" : `${added.length} added · tap a chip to go back`}
+    <Sheet dense open onClose={close} title={editingId ? `Correcting bed ${editingBed}` : iolEntry ? `Admit ${iolEntry.initials} from IOL queue` : "Admit"}
+      sub={iolEntry ? "Pre-filled from the queue" : `${added.length} added · tap a step to jump back`}
       overlay={riskBrowse.page ? (
         <RisksPage backLabel="Admit" values={card.flags} onChange={flags => patch({ flags })}
           onClose={riskBrowse.close} closing={riskBrowse.closing} onClosed={riskBrowse.closed} />
@@ -552,37 +603,29 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
           </button>
         </div>
       )}>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 -mx-5 px-5 scrollbar-hide">
         {QUICK_STEPS.map(s => {
           const v = chipText[s], later = card.skipped.includes(s) && !v;
+          const on = step === s;
           return (
             <button key={s} type="button" onClick={() => goTo(s)} disabled={s !== "bed" && !card.bed}
-              className={`min-h-9 px-3 rounded-full border text-sm font-semibold tabular-nums disabled:opacity-40 ${step === s ? "ring-2 ring-claude-500 ring-offset-1 dark:ring-offset-gray-950" : ""} ${v
-                ? "bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white"
-                : later ? "bg-amber-50 dark:bg-amber-950/40 border-transparent text-amber-800 dark:text-amber-300"
-                : "border-dashed border-gray-300 dark:border-gray-700 text-gray-500 dark:text-gray-400"}`}>
-              {v ?? (later ? `${STEP_LABEL[s]}: later` : STEP_LABEL[s])}
+              className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors ${on ? "ring-2 ring-claude-500 ring-offset-1 dark:ring-offset-gray-950 border-claude-300 dark:border-claude-800" : ""} ${v
+                ? "bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white max-w-[9.5rem] truncate"
+                : later ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200/60 dark:border-amber-900/60 text-amber-800 dark:text-amber-300"
+                : "border-gray-200 dark:border-gray-800 text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-950"}`}>
+              {v ?? (later ? `${STEP_LABEL[s]} · later` : STEP_LABEL[s])}
             </button>
           );
         })}
       </div>
-      <div className="space-y-3">{question}</div>
+      <div className="min-h-[min(48dvh,400px)] flex flex-col">
+        <div className="space-y-4 flex-1 pt-1">{question}</div>
+      </div>
       {showRomTimePad && (
         <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-2.5 space-y-2">
           <TimeEntry label="Time membranes ruptured." allowNow now={now}
             onTime={hhmm => { patchIn("rom", { hhmm }); setTimeFor(null); }} />
           <button type="button" onClick={() => setTimeFor(null)} className="text-sm font-semibold text-gray-500 underline underline-offset-4">Cancel</button>
-        </div>
-      )}
-      {!confirmClose && (
-        <div className="rounded-xl border border-claude-200 dark:border-claude-900 bg-claude-50/80 dark:bg-claude-950/30 px-2.5 py-2">
-          {card.bed ? (
-            <RiskQuickAdd compact values={card.flags} onChange={flags => patch({ flags })} backLabel="Admit"
-              onBrowse={() => riskBrowse.open("risks")} flash={phraseFlash}
-              admit={{ epidural: card.epidural, rom: card.rom, onCommand: applyAdmitCmd, onPhrase: applyAdmitPhrase }} />
-          ) : (
-            <p className={`${TYPE_META} text-center py-1`}>Pick a bed first, then type a full handover line here and press Enter.</p>
-          )}
         </div>
       )}
       {added.length > 0 && (
