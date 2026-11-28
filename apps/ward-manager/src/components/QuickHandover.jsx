@@ -11,7 +11,8 @@ import { clock } from "../utils/time";
 import {
   PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, typeTimeDigit, vesGoDown, withInferredStage,
 } from "../utils/quickHandover";
-import { applyPhraseToCard, parseAdmitPhrase, phraseActionSummary } from "../utils/admitPhraseParse";
+import { applyPhraseToCard, parseAdmitPhrase, phraseActionSummary, recoverBedIfPhraseMistake } from "../utils/admitPhraseParse";
+import { isAdmitPhraseText } from "../utils/riskSearch";
 
 const ROOMS = ["Pool", "HDU", "Triage", "Theatre", "Recovery"];
 const PARITY = [["Para 0", "P0"], ["Para 1", "P1"], ["Para 2", "P2"], ["Para 3", "P3"], ["Para 4+", "P4+"]];
@@ -205,7 +206,8 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
 
   const save = () => {
     if (blocker) return;
-    const bed = bedFromCard(card, Date.now(), editingId);
+    const flags = (card.flags ?? []).filter(f => !isAdmitPhraseText(f));
+    const bed = recoverBedIfPhraseMistake(bedFromCard({ ...card, flags }, Date.now(), editingId), Date.now());
     onSave(bed, !!editingId);
     if (iolEntry) return; // The queue admit closes the sheet itself.
     setAdded(list => [...list.filter(a => a.id !== bed.id), { id: bed.id, bed: bed.bedNumber, card }]);

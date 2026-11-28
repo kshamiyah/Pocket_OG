@@ -22,6 +22,7 @@ import { ChipRow, Label } from "../ui/atoms";
 import { BTN, BTN_DANGER, BTN_SECONDARY, TYPE_META } from "../ui/styles";
 import { ACTION_ALERTS, STILL_HERE, addVE, declineAlert, doctorLabel, editVE as applyEditVE, fixAlert, fixLabel, setStage, STAGE_SHORT, ignoreAlert, unignoreAlert } from "../utils/bedModel";
 import { triageWard, wardSummary } from "../utils/triage";
+import { recoverBedIfPhraseMistake } from "../utils/admitPhraseParse";
 import { clock } from "../utils/time";
 
 // Test-only clock control; the live build drops this import entirely.
@@ -42,9 +43,22 @@ function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or blocked */ }
 }
 
+function loadBedsNormalized() {
+  const raw = load(STORAGE_KEY, {});
+  const now = Date.now();
+  const next = {};
+  let dirty = false;
+  for (const [id, b] of Object.entries(raw)) {
+    const fixed = recoverBedIfPhraseMistake(b, now);
+    next[id] = fixed;
+    dirty = dirty || JSON.stringify(fixed) !== JSON.stringify(b);
+  }
+  if (dirty) save(STORAGE_KEY, next);
+  return next;
+}
 
 export default function WardPage({ shift, onEndShift }) {
-  const [beds, setBeds] = useState(() => load(STORAGE_KEY, {}));
+  const [beds, setBeds] = useState(loadBedsNormalized);
   const [iolQueue, setIolQueue] = useState(() => load(IOL_STORAGE_KEY, []));
   const [removed, setRemoved] = useState(() => load(REMOVED_KEY, []));
   const [now, setNow] = useState(() => Date.now());
@@ -244,7 +258,8 @@ export default function WardPage({ shift, onEndShift }) {
   // Quick handover: each woman goes on the board as soon as she is saved,
   // and the card stays open for the next.
   const quickSave = (bed, correcting) => {
-    commit(`Bed ${bed.bedNumber} ${correcting ? "corrected" : "added"}`, { ...beds, [bed.id]: bed }, null, bed.id);
+    const normalized = recoverBedIfPhraseMistake(bed, now);
+    commit(`Bed ${bed.bedNumber} ${correcting ? "corrected" : "added"}`, { ...beds, [normalized.id]: normalized }, null, normalized.id);
   };
   const editDetails = (bedId, updates, back) => {
     updateBed(bedId, updates, `Bed ${updates.bedNumber} details saved`);
@@ -333,7 +348,7 @@ export default function WardPage({ shift, onEndShift }) {
           onVE={() => setSheet({ type: "ve", bedId: sb.id, from: "bed" })}
           onObs={() => setSheet({ type: "obs", bedId: sb.id, from: "bed" })}
           onFix={(id, kind) => fix(sb.id, id, kind)}
-          onStage={s => changeStage(sb.id, s)}
+          onStage={s => changeStage(sb.id, s, true)}
           onDelivered={() => setSheet({ type: "delivery", bedId: sb.id, from: "bed" })}
           onOxy={() => setSheet({ type: "oxy", bedId: sb.id, from: "bed" })}
           onRecord={() => { setRecordId(sb.id); closeSheet(); }}

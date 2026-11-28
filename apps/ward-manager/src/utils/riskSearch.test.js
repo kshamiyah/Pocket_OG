@@ -31,4 +31,8 @@ describe("searchRiskFlags", () => {
     expect(canAddCustomRisk("gdm", [])).toBe(false);
     expect(canAddCustomRisk("ICP", ["ICP"])).toBe(false);
   });
+
+  it("rejects admit-style lines (use phrase parse on quick admit)", () => {
+    expect(canAddCustomRisk("P1 36+4 spont 5cm 1200 no synto 6/10 epi", [])).toBe(false);
+  });
 });

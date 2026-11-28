@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPhraseToCard, parseAdmitPhrase, shouldTryPhraseParse } from "./admitPhraseParse";
+import { applyPhraseToCard, parseAdmitPhrase, recoverBedIfPhraseMistake, shouldTryPhraseParse } from "./admitPhraseParse";
 import { emptyCard } from "./quickHandover";
 
 describe("shouldTryPhraseParse", () => {
@@ -21,6 +21,34 @@ describe("parseAdmitPhrase", () => {
     expect(actions.some(a => a.type === "contractions" && a.n === 6)).toBe(true);
     expect(actions.some(a => a.type === "cmd" && a.id === "epidural")).toBe(true);
     expect(actions.some(a => a.type === "risk" && a.value.startsWith("Diabetic-GDM"))).toBe(true);
+  });
+
+  it("parses epi shorthand as epidural", () => {
+    const { actions } = parseAdmitPhrase("p1 36+4 spont 5cm 1200 no synto 6/10 epi", { flags: [] });
+    expect(actions.some(a => a.type === "cmd" && a.id === "epidural")).toBe(true);
+  });
+});
+
+describe("recoverBedIfPhraseMistake", () => {
+  const NOW = new Date("2025-06-15T14:00:00").getTime();
+
+  it("re-parses a handover line stored as a custom risk", () => {
+    const line = "P1 36+4 spont 5cm 1200 no synto 6/10 epi";
+    const bed = {
+      id: "b1",
+      bedNumber: "4",
+      riskFlags: [line],
+      ves: [],
+      ctgLog: [],
+      observations: {},
+    };
+    const fixed = recoverBedIfPhraseMistake(bed, NOW);
+    expect(fixed.parity).toBe("Para 1");
+    expect(fixed.gestation).toBe("36+4");
+    expect(fixed.riskFlags).not.toContain(line);
+    expect(fixed.ves?.[0]?.dilation).toBe(5);
+    expect(fixed.analgesia).toBe("Epidural");
+    expect(fixed.labourStage).toBe("Active first stage");
   });
 });
 

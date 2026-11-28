@@ -4,7 +4,8 @@ import { BIRTH_SHORT, gestFromDigits, prevBirthsNeeded, prevBirthsReady } from "
 import { onsetPatch } from "./quickHandover";
 import { ADMIT_COMMANDS, pickBestAdmit } from "./admitTypeSearch";
 import { pickBestRisk as pickRisk, searchRiskFlags } from "./riskSearch";
-import { withInferredStage } from "./quickHandover";
+import { bedFromCard, bedToQuickCard, withInferredStage } from "./quickHandover";
+import { isAdmitPhraseText } from "./riskSearch";
 
 const PARITY = { 0: "Para 0", 1: "Para 1", 2: "Para 2", 3: "Para 3", 4: "Para 4+" };
 
@@ -312,9 +313,33 @@ export function applyPhraseToCard(card, actions, now = Date.now()) {
     }
   }
 
-  c.flags = flags;
+  c.flags = flags.filter(f => !isAdmitPhraseText(f));
   if (veWithTime) c = withInferredStage(c, now);
   const syntoReady = c.contractions != null && (!c.oxy.on || (c.oxy.dose && c.oxy.hhmm));
   if (syntoReady) c = { ...c, skipped: c.skipped.filter(x => x !== "synto") };
   return { card: c, timeFor, veDil };
+}
+
+/** When a handover line was saved as one risk flag, re-parse it into real bed fields. */
+export function recoverBedIfPhraseMistake(bed, now = Date.now()) {
+  const phrase = (bed.riskFlags ?? []).find(isAdmitPhraseText);
+  if (!phrase) return bed;
+  const card = bedToQuickCard(bed);
+  const scrubbed = { ...card, flags: card.flags.filter(f => f !== phrase && !isAdmitPhraseText(f)) };
+  const { actions } = parseAdmitPhrase(phrase, {
+    flags: scrubbed.flags,
+    epidural: scrubbed.epidural,
+    rom: scrubbed.rom,
+  });
+  if (!actions.length) return { ...bed, riskFlags: scrubbed.flags };
+  const { card: next } = applyPhraseToCard(scrubbed, actions, now);
+  const rebuilt = bedFromCard(next, now, bed.id);
+  return {
+    ...bed,
+    ...rebuilt,
+    ctgLog: bed.ctgLog ?? [],
+    observations: bed.observations ?? {},
+    admissionTime: bed.admissionTime ?? rebuilt.admissionTime,
+    addedBy: bed.addedBy ?? rebuilt.addedBy,
+  };
 }

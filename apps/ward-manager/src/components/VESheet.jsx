@@ -30,7 +30,6 @@ export default function VESheet({ bed, editVE = null, onSave, onClose }) {
   const [pres, setPres] = useState(base?.presentation ?? "Cephalic");
   const [more, setMore] = useState(!!editVE || !last);
   const [romWhen, setRomWhen] = useState(editVE?.membranesTime ? whenFromISO(editVE.membranesTime) : null);
-  const [stageTo, setStageTo] = useState(false);
 
   const veISO = resolveWhen(when);
   const prevRom = prevRuptureTime(bed);
@@ -54,7 +53,7 @@ export default function VESheet({ bed, editVE = null, onSave, onClose }) {
       membranesTime: romISO,
       liquor: memb === "Intact" ? null : liquor,
       contractions: cx,
-    }, suggestion && stageTo ? suggestion : null);
+    }, suggestion ?? null);
   };
 
   const carry = [
@@ -77,11 +76,9 @@ export default function VESheet({ bed, editVE = null, onSave, onClose }) {
       </div>
 
       {suggestion && (
-        <button type="button" onClick={() => setStageTo(s => !s)} aria-pressed={stageTo}
-          className={`w-full text-left rounded-xl border px-3 py-2.5 flex items-center gap-3 transition-colors ${stageTo ? "bg-claude-50 dark:bg-claude-950/40 border-claude-500" : "bg-gray-50 dark:bg-gray-900/60 border-gray-200 dark:border-gray-800"}`}>
-          <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center text-[11px] font-bold ${stageTo ? "bg-claude-600 border-claude-600 text-white" : "border-gray-300 dark:border-gray-600"}`}>{stageTo ? "✓" : ""}</span>
-          <span className="text-sm text-gray-800 dark:text-gray-200">Also change stage to <b>{STAGE_SHORT[suggestion]}</b></span>
-        </button>
+        <p className="rounded-xl border border-claude-200 dark:border-claude-900 bg-claude-50/80 dark:bg-claude-950/30 px-3 py-2 text-sm text-gray-800 dark:text-gray-200">
+          Phase will update to <b>{STAGE_SHORT[suggestion]}</b> when this VE is saved.
+        </p>
       )}
 
       <div>

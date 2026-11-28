@@ -1,6 +1,14 @@
 // Type-ahead for risk flags: labels, shorts, and common handover abbreviations.
 
-import { RISK_FLAGS, RISK_GROUPS } from "./bedModel";
+import { gestFromDigits, RISK_FLAGS, RISK_GROUPS } from "./bedModel";
+
+/** Admit-type lines belong in the phrase parser, not as a custom risk chip. */
+export function isAdmitPhraseText(text) {
+  const t = String(text ?? "").trim();
+  if (!t) return false;
+  if (/\s|,|;/.test(t)) return true;
+  return /\d\+\d|\d\s*cm|\/\s*10|^p\d$/i.test(t) || (/^\d{3}$/.test(t) && gestFromDigits(t).valid);
+}
 
 const ITEMS = RISK_GROUPS.flatMap(g => g.items);
 
@@ -93,6 +101,7 @@ export function pickBestRisk(query, selected = []) {
 export function canAddCustomRisk(text, values = []) {
   const typed = String(text ?? "").trim();
   if (!typed || typed.length > 40) return false;
+  if (isAdmitPhraseText(typed)) return false;
   if (values.some(v => v.toLowerCase() === typed.toLowerCase())) return false;
   if (RISK_FLAGS.some(v => v.toLowerCase() === typed.toLowerCase())) return false;
   if (pickBestRisk(typed, values)) return false;

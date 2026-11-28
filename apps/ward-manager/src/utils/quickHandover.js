@@ -189,3 +189,52 @@ export function bedFromCard(c, now = Date.now(), id = null) {
     addedBy: "quick-handover",
   };
 }
+
+function isoToHhmm(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Rebuild a quick-handover card from an on-board bed (for phrase recovery). */
+export function bedToQuickCard(bed) {
+  const gestDigits = (() => {
+    const m = /^(\d+)\+(\d+)$/.exec(bed.gestation ?? "");
+    return m ? `${m[1]}${m[2]}` : "";
+  })();
+  const induced = bed.modeOfOnset === "Induced";
+  return {
+    ...emptyCard(),
+    bed: bed.bedNumber,
+    parity: bed.parity,
+    prevBirths: bed.prevBirths ?? [],
+    gestDigits,
+    stage: bed.labourStage,
+    pushHHMM: isoToHhmm(bed.pushingStartTime),
+    onset: induced ? null : bed.modeOfOnset,
+    spontHHMM: isoToHhmm(bed.spontaneousOnsetTime),
+    iol: {
+      on: induced,
+      method: bed.inductionMethod ?? null,
+      hhmm: isoToHhmm(bed.inductionStartTime),
+    },
+    iolReasons: bed.iolReasons ?? [],
+    rom: {
+      on: bed.membranes && bed.membranes !== "Intact",
+      type: bed.membranes === "AROM" ? "AROM" : "SROM",
+      liquor: bed.liquor ?? "Clear",
+      hhmm: isoToHhmm(bed.membranesTime),
+    },
+    ves: (bed.ves ?? []).map(v => ({ dil: v.dilation, hhmm: isoToHhmm(v.time) })).filter(v => v.hhmm),
+    noVE: !(bed.ves?.length),
+    oxy: {
+      on: !!(bed.oxytocinLog?.length),
+      dose: bed.oxytocinLog?.[0]?.dose ?? null,
+      hhmm: isoToHhmm(bed.oxytocinStartTime),
+    },
+    contractions: bed.ves?.at(-1)?.contractions ?? null,
+    epidural: bed.analgesia === "Epidural",
+    flags: [...(bed.riskFlags ?? [])],
+  };
+}

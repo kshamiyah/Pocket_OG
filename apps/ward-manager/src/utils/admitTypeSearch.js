@@ -4,7 +4,7 @@ import { LIQUOR_SHORT, LIQUORS } from "./bedModel";
 import { canAddCustomRisk, pickBestRisk, searchRiskFlags } from "./riskSearch";
 
 const CMD_TAG = {
-  epidural: ["epidural", "epid", "eda", "spinal"],
+  epidural: ["epidural", "epid", "epi", "eda", "spinal"],
   "no-epidural": ["no epidural", "no epid", "without epidural", "no eda"],
   srom: ["rom", "srom", "ruptured", "waters gone", "membranes ruptured"],
   arom: ["arom", "arm", "amniotomy", "artificial rom"],

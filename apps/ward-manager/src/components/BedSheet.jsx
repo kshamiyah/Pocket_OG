@@ -1,12 +1,13 @@
 import { useState } from "react";
 import Sheet from "../ui/Sheet";
 import { Label } from "../ui/atoms";
-import { ALERT_BOX, BTN, BTN_SECONDARY, SEV_TEXT } from "../ui/styles";
+import { ALERT_BOX, BTN, BTN_SECONDARY, SEV_TEXT, TYPE_META } from "../ui/styles";
 import { IconChevron, IconInfo, IconX } from "../ui/icons";
+import { shouldTryPhraseParse } from "../utils/admitPhraseParse";
 import { fmtAge, clock } from "../utils/time";
 import {
-  ACTION_ALERTS, DECLINABLE, STILL_HERE, STAGES, STAGE_SHORT, LIQUOR_SHORT, capitalise, currentOxytocin, fixLabel, lastCTG, lastVE, obsStatus, obsTracked,
-  parityWithHistory, riskShort, stageLabel, membraneStatus, canIgnore,
+  ACTION_ALERTS, DECLINABLE, STILL_HERE, STAGES, STAGE_SHORT, capitalise, currentOxytocin, fixLabel, lastCTG, lastVE, obsStatus, obsTracked,
+  parityWithHistory, riskShort, stageLabel, canIgnore, suggestedStage, isKnownRiskFlag,
 } from "../utils/bedModel";
 import { shortLabel, tidy } from "../utils/triage";
 import { useRules } from "../ui/rulesContext";
@@ -134,6 +135,87 @@ const TILE_ALERTS = {
   oxy: { red: ["hyperstim", "oxytocin-max", "oxytocin-stop-pathological"], amber: ["oxytocin-increment"] },
   memb: { red: ["mec-thick", "liquor-blood", "prom-48h", "prom-24h", "pprom-antibiotics"], amber: ["mec-thin"] },
 };
+
+/** Tile taps for alerts surfaced in the Do now strip (layout B). */
+const DO_NOW_TILE = {
+  ve: new Set(["ve-overdue", "ve-never", "ve-due"]),
+  ctg: new Set(["ctg-not-documented", "ctg-review-due", "ctg-suspicious-overdue", "ctg-suspicious", "ctg-pathological"]),
+  obs: new Set(["bgl-due", "bgl-never", "bp-due", "bp-never", "pulse-due", "temp-due", "rr-due"]),
+};
+
+function doNowItems(shown, { onVE, onCTGConcern, onObs }) {
+  const seen = new Set();
+  const out = [];
+  for (const a of shown.filter(x => !x.reviewed)) {
+    let go = null;
+    if (DO_NOW_TILE.ve.has(a.id)) go = onVE;
+    else if (DO_NOW_TILE.ctg.has(a.id)) go = onCTGConcern;
+    else if (DO_NOW_TILE.obs.has(a.id)) go = onObs;
+    else continue;
+    const key = DO_NOW_TILE.ve.has(a.id) ? "ve" : DO_NOW_TILE.ctg.has(a.id) ? "ctg" : "obs";
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id: a.id, label: shortLabel(a), onClick: go });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+function BedSummaryChips({ bed }) {
+  const ve = lastVE(bed);
+  const phase = stageLabel(bed);
+  const gest = bed.gestation ?? "?";
+  const chips = (bed.riskFlags ?? [])
+    .filter(v => isKnownRiskFlag(v) || (!shouldTryPhraseParse(v) && v.length <= 32))
+    .map(riskShort);
+  return (
+    <div className="space-y-1.5 -mt-1">
+      <p className="text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">Parity </span>
+        <span className="font-semibold text-gray-900 dark:text-gray-100">{parityWithHistory(bed)}</span>
+        <span className="text-gray-300 dark:text-gray-600" aria-hidden> · </span>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">Gestation </span>
+        <span className="font-semibold text-gray-900 dark:text-gray-100">{gest}{gest !== "?" ? " wks" : ""}</span>
+        <span className="text-gray-300 dark:text-gray-600" aria-hidden> · </span>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">Phase </span>
+        <span className="font-semibold text-gray-900 dark:text-gray-100">{phase}</span>
+        {ve && !bed.delivery && (
+          <>
+            <span className="text-gray-300 dark:text-gray-600" aria-hidden> · </span>
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">Cervix </span>
+            <span className="font-semibold text-gray-900 dark:text-gray-100">{ve.dilation} cm</span>
+          </>
+        )}
+      </p>
+      {chips.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {chips.map(c => (
+            <span key={c} className="px-2 py-0.5 rounded-full border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-[11px] font-semibold text-gray-700 dark:text-gray-300">
+              {c}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DoNowStrip({ items }) {
+  if (!items.length) return null;
+  return (
+    <div className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50/80 dark:bg-red-950/30 px-2.5 py-2 space-y-1.5">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-400">Do now</p>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map(it => (
+          <button key={it.id} type="button" onClick={it.onClick}
+            className="min-h-8 px-2.5 rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-gray-950 text-xs font-bold text-red-800 dark:text-red-300 active:scale-[0.98]">
+            {it.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 function toneFor(kind, alerts) {
   const ids = new Set(alerts.map(a => a.id));
   // An urgent obs-due (hypertensive BP) counts as red.
@@ -164,13 +246,7 @@ export default function BedSheet({ bed, t, now, onClose, onEdit, onCTGConcern, o
   const ve = lastVE(bed);
   const ctg = lastCTG(bed);
   const oxy = currentOxytocin(bed);
-  const iol = bed.modeOfOnset === "Induced" ? `IOL${bed.inductionMethod ? ` (${bed.inductionMethod})` : ""}` : null;
-  // Membranes sit in the line under the bed number, so the 4th tile can always be oxytocin.
-  const m0 = membraneStatus(bed);
-  const membText = !m0.status || bed.delivery ? null : m0.status === "Intact" ? "Membranes intact"
-    : [`${m0.status}${m0.time ? ` ${fmtAge(now - new Date(m0.time).getTime())}` : ""}`, m0.liquor ? (LIQUOR_SHORT[m0.liquor] ?? m0.liquor) : null].filter(Boolean).join(", ");
-  const sub = [parityWithHistory(bed), bed.gestation ?? "gest ?", stageLabel(bed), iol, membText, ...(bed.riskFlags ?? []).map(riskShort), bed.analgesia !== "None" ? bed.analgesia : null]
-    .filter(Boolean).join(" · ");
+  const alertIds = new Set(t.shown.map(a => a.id));
 
   const editBtn = onEdit && (
     <button type="button" onClick={onEdit}
@@ -188,7 +264,7 @@ export default function BedSheet({ bed, t, now, onClose, onEdit, onCTGConcern, o
   if (bed.delivery) {
     const d = bed.delivery;
     return (
-      <Sheet open onClose={onClose} title={`Bed ${bed.bedNumber}`} sub={sub} action={editBtn}>
+      <Sheet open onClose={onClose} title={`Bed ${bed.bedNumber}`} action={editBtn}>
         {(t.shown.length > 0 || t.ignored.length > 0) && <AlertList alerts={t.shown} ignored={t.ignored} onFix={onFix} limit={2} compact />}
         <div className="rounded-xl border px-3 py-2.5 bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800">
           <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-400">{d.mode} at {clock(d.time)}</p>
@@ -215,42 +291,98 @@ export default function BedSheet({ bed, t, now, onClose, onEdit, onCTGConcern, o
   }
 
   const CTG_WORD = { normal: "Normal", suspicious: "Susp.", pathological: "Path." };
+  const veDue = ["ve-overdue", "ve-never"].some(id => alertIds.has(id));
+  const veTileValue = veDue ? (alertIds.has("ve-never") ? "No VE" : "VE due") : ve ? `${ve.dilation} cm` : "None";
+  let veMeta = veDue && ve ? `last ${ve.dilation} cm · ${ago(ve.time)}` : ve ? `${ago(ve.time)} ago` : "tap to log";
+  if (!veDue && ve?.contractions != null) veMeta = `${veMeta}${veMeta ? " · " : ""}${ve.contractions}/10`;
+
+  const ctgNotLogged = alertIds.has("ctg-not-documented");
+  const ctgValue = ctgNotLogged && !ctg ? "Not logged" : ctg ? CTG_WORD[ctg.classification] ?? capitalise(ctg.classification) : "None";
+  const ctgMeta = ctgNotLogged && !ctg ? "tap to review" : ctg ? `${ago(ctg.time)} ago` : "not logged";
+
+  const dueLabels = obsDue.map(o => o.label);
+  const obsNamedDue = dueLabels.length ? `${dueLabels.slice(0, 2).join(", ")}${dueLabels.length > 2 ? ` +${dueLabels.length - 2}` : ""}` : null;
+  const obsValue = obsAbnormal ? "Check"
+    : !obsTracked(bed) ? (obsLastAt ? `${fmtAge(now - obsLastAt)} ago` : "None")
+      : obsDue.length ? (obsNamedDue ?? `${obsDue.length} due`) : "Done";
+  const obsMeta = obsAbnormal ? shortLabel(obsAbnormal)
+    : obsTracked(bed) && obsDue.length ? "tap to record"
+      : obsTracked(bed) ? obs.map(o => `${o.letter}${o.done ? "✓" : "·"}`).join(" ")
+        : obsLastAt ? "last obs, tap to log" : "tap to log";
+
+  let oxyMeta = oxy ? (bed.oxytocinHeld ? "held" : `since ${clock(oxy.lastIncrementTime ?? oxy.startTime)}`) : "tap to start";
+  if (!oxy && ve?.contractions != null) oxyMeta = `${ve.contractions}/10 on VE`;
+
+  const doNow = doNowItems(t.shown, { onVE, onCTGConcern, onObs });
+  const doNowIds = new Set(doNow.map(d => d.id));
+  const panelAlerts = t.shown.filter(a => !doNowIds.has(a.id));
+
   return (
-    <Sheet open onClose={onClose} title={`Bed ${bed.bedNumber}`} sub={sub} action={editBtn}>
-      {/* Status at a glance; each tile is the button for its action. */}
+    <Sheet open onClose={onClose} title={`Bed ${bed.bedNumber}`} action={editBtn}>
+      <BedSummaryChips bed={bed} />
+      <DoNowStrip items={doNow} />
       <div className="grid grid-cols-[1fr_1fr_1fr_1.2fr] gap-1.5">
-        <Tile label="VE" tone={toneFor("ve", t.alerts)} onClick={onVE} ariaLabel="Log a VE"
-          value={ve ? `${ve.dilation} cm` : "None"} meta={ve ? `${ago(ve.time)} ago` : "tap to log"} />
-        <Tile label="CTG" tone={toneFor("ctg", t.alerts)} onClick={onCTGConcern} ariaLabel="CTG review"
-          value={ctg ? CTG_WORD[ctg.classification] ?? capitalise(ctg.classification) : "None"} meta={ctg ? `${ago(ctg.time)} ago` : "not logged"} />
-        <Tile label="Obs" tone={toneFor("obs", t.alerts)} onClick={onObs} ariaLabel="Record obs"
-          value={obsAbnormal ? "Check" : !obsTracked(bed) ? (obsLastAt ? `${fmtAge(now - obsLastAt)} ago` : "None") : obsDue.length ? `${obsDue.length} due` : "Done"}
-          meta={obsAbnormal ? shortLabel(obsAbnormal) : obsTracked(bed) ? obs.map(o => `${o.letter}${o.done ? "✓" : "·"}`).join(" ") : obsLastAt ? "last obs, tap to log" : "tap to log"} />
-        {/* Always oxytocin, so starting it is always in the same place. */}
+        <Tile label="VE" tone={toneFor("ve", t.alerts)} onClick={onVE} ariaLabel="Log a VE" value={veTileValue} meta={veMeta} />
+        <Tile label="CTG" tone={toneFor("ctg", t.alerts)} onClick={onCTGConcern} ariaLabel="CTG review" value={ctgValue} meta={ctgMeta} />
+        <Tile label="Obs" tone={toneFor("obs", t.alerts)} onClick={onObs} ariaLabel="Record obs" value={obsValue} meta={obsMeta} />
         <Tile label="Oxytocin" tone={toneFor("oxy", t.alerts)} onClick={onOxy} ariaLabel={oxy ? "Oxytocin" : "Start oxytocin"}
-          value={oxy ? `${oxy.dose} mU` : "Off"}
-          meta={oxy ? (bed.oxytocinHeld ? "held" : `since ${clock(oxy.lastIncrementTime ?? oxy.startTime)}`) : "tap to start"} />
+          value={oxy ? `${oxy.dose} mU` : "Off"} meta={oxyMeta} />
       </div>
 
       {ctg?.comment && (
         <p className="text-xs text-gray-600 dark:text-gray-400 px-1 -mt-1 truncate"><span className="font-semibold">CTG {clock(ctg.time)}:</span> {ctg.comment}</p>
       )}
 
-      {t.shown.length || t.ignored.length ? <AlertList alerts={t.shown} ignored={t.ignored} onFix={onFix} limit={2} compact /> : (
+      {panelAlerts.length || t.ignored.length ? <AlertList alerts={panelAlerts} ignored={t.ignored} onFix={onFix} limit={2} compact /> : (
         <p className="text-sm text-gray-600 dark:text-gray-400 px-1">
           Nothing due.{t.next ? <> Next: <span className="font-semibold text-gray-900 dark:text-gray-100">{t.next.label} {clock(t.next.at)}</span> (in {fmtAge(t.next.at - now)})</> : null}
         </p>
       )}
 
       <div>
-        <Label tight>Stage</Label>
-        <div className="grid grid-cols-5 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden divide-x divide-gray-200 dark:divide-gray-800">
-          {STAGES.map(st => (
-            <button key={st} type="button" onClick={() => onStage(st)} aria-pressed={bed.labourStage === st}
-              className={`min-h-10 text-xs font-semibold ${bed.labourStage === st ? "bg-claude-600 text-white" : "bg-gray-50 dark:bg-gray-900/60 text-gray-600 dark:text-gray-300"}`}>{STAGE_BAR[st] ?? STAGE_SHORT[st]}</button>
-          ))}
-          <button type="button" onClick={onDelivered} className="min-h-10 text-xs font-semibold bg-gray-50 dark:bg-gray-900/60 text-gray-600 dark:text-gray-300">Delivered</button>
-        </div>
+        <Label tight hint="Latent/Active from VE; tap later phases or Delivered">Phase</Label>
+        {(() => {
+          const inferred = ve?.dilation != null ? suggestedStage(bed, ve.dilation) : null;
+          const stripeClass = (selected, veFit) => selected
+            ? "bg-claude-600 text-white"
+            : veFit
+              ? "bg-claude-50 dark:bg-claude-950/40 text-claude-800 dark:text-claude-300"
+              : "bg-gray-50 dark:bg-gray-900/60 text-gray-500 dark:text-gray-400";
+          const inferredEarly = inferred && STAGES.indexOf(inferred) < 2;
+          const showVeHint = inferredEarly && inferred !== bed.labourStage && STAGES.indexOf(bed.labourStage) < 2;
+          return (
+            <>
+              <div className="grid grid-cols-[repeat(4,minmax(0,1fr))_auto] rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden divide-x divide-gray-200 dark:divide-gray-800">
+                {STAGES.map((st, idx) => {
+                  const selected = bed.labourStage === st;
+                  const veFit = inferred === st;
+                  const label = STAGE_BAR[st] ?? STAGE_SHORT[st];
+                  if (idx < 2) {
+                    return (
+                      <div key={st} role="status" aria-current={selected ? "step" : undefined}
+                        className={`min-h-10 px-1 flex items-center justify-center text-xs font-semibold text-center ${stripeClass(selected, veFit)}`}>
+                        {label}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button key={st} type="button" onClick={() => onStage(st)} aria-pressed={selected}
+                      className={`min-h-10 px-1 flex items-center justify-center text-xs font-semibold text-center active:opacity-90 ${stripeClass(selected, veFit)}`}>
+                      {label}
+                    </button>
+                  );
+                })}
+                <button type="button" onClick={onDelivered}
+                  className="min-h-10 px-3 text-xs font-semibold bg-gray-50 dark:bg-gray-900/60 text-gray-700 dark:text-gray-300 active:bg-gray-100 dark:active:bg-gray-800">
+                  Delivered
+                </button>
+              </div>
+              {showVeHint && (
+                <p className={`${TYPE_META} mt-1`}>Latest VE {ve.dilation} cm fits <b>{STAGE_SHORT[inferred]}</b>. Log VE to update.</p>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-1">

@@ -9,7 +9,7 @@ export const STAGES = ["Latent", "Active first stage", "Passive second stage", "
 export const STAGE_SHORT = {
   "Latent": "Latent",
   "Active first stage": "Active 1st",
-  "Passive second stage": "Fully, passive",
+  "Passive second stage": "Passive 2nd",
   "Active second stage": "Pushing",
 };
 export const STAGE_HINT = {
@@ -79,6 +79,8 @@ export const RISK_FLAGS = Object.keys(RISK_BY_VALUE);
 export function riskLabel(v) { return RISK_BY_VALUE[v]?.label ?? v; }
 export function riskShort(v) { return RISK_BY_VALUE[v]?.short ?? v; }
 export function riskEffect(v) { return RISK_BY_VALUE[v]?.effect ?? "handover"; }
+/** True for catalogue risks; free-text handover flags are false. */
+export function isKnownRiskFlag(v) { return v in RISK_BY_VALUE; }
 
 export function isHypertensiveBed(bed) {
   const f = bed.riskFlags ?? [];
