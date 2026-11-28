@@ -8,19 +8,31 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "cap:add:ios": "cap add ios",
+    "cap:icons": "node scripts/cap-icons.mjs",
+    "cap:sync": "npm run build && npm run cap:icons && cap sync ios",
+    "cap:open": "cap open ios",
+    "ios:asc-app": "python3 scripts/asc_ensure_app.py",
+    "ios:release": "bash scripts/ios-release.sh",
+    "ios:upload": "bash scripts/ios-upload-only.sh"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.1",
+    "@capacitor/core": "^8.4.2",
     "@pocket-og/guidelines": "*",
     "react": "^19.2.6",
     "react-dom": "^19.2.6"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.4.2",
+    "@capacitor/ios": "^8.4.2",
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.5.0",
     "postcss": "^8.5.15",
     "tailwindcss": "^3.4.19",
     "vite": "^8.0.12",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.8",
+    "sharp": "^0.35.2"
   }
 }

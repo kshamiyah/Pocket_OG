@@ -84,6 +84,17 @@ npm run dev -w apps/ward-manager   # http://localhost:5173
 npm test -w apps/ward-manager      # 295 tests
 ```
 
+## iOS app (TestFlight)
+
+Native shell via **Capacitor** (same pattern as `apps/handover`). Full steps: [`ios-setup.md`](./ios-setup.md).
+
+```bash
+npm run cap:sync -w apps/ward-manager   # build web + sync into Xcode
+npm run cap:open -w apps/ward-manager   # open App.xcworkspace
+```
+
+Bundle ID: `com.drshamiyah.pocketsuite`.
+
 ## Data storage
 
 All data is stored in `localStorage` on the device: no network requests, no server, no patient identifiers. Bed numbers only.
