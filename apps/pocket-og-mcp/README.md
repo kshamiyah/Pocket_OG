@@ -33,6 +33,8 @@ A read-only Model Context Protocol server that exposes the guideline content shi
 
 The IOL prioritiser is an app-only ward worklist, not an MCP calculator. Never calculate or adjust a score outside `run_calculator`; quote its result and caveats verbatim and retain the treating clinician decision-aid framing.
 
+The server asks Claude to label content that does not come from Pocket O&G, though this is a request Claude normally follows rather than something the server can enforce. Turn off web search in the chat to keep answers to Pocket O&G alone.
+
 Results are decision aids. Follow the source citations and check the full guideline and local protocol. Walk flowcharts in order without skipping steps. Quote drug doses and consent frequencies verbatim. Check drug doses against the BNF and local protocol. For calculators, always call `run_calculator`, never compute scores yourself, and quote its result and caveats verbatim.
 
 ## Production

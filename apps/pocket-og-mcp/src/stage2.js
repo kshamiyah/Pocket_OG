@@ -1,9 +1,10 @@
 import * as content from "../generated/content.mjs";
 import { renderOutputText, renderStructuredUrls, renderUrl } from "./output.js";
+import { FOOTER } from "./footer.js";
 
 const clinical = (text, sources) => {
   const sourceText = [...new Set((sources ?? []).filter(Boolean))].join(", ") || "Pocket O&G content";
-  return `${text}\n\nSources: ${sourceText}.\n${"Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol."}`;
+  return `${text}\n\nSources: ${sourceText}.\n${FOOTER}`;
 };
 const result = (text, structuredContent) => ({ content: [{ type: "text", text: renderOutputText(text) }], ...(structuredContent ? { structuredContent: renderStructuredUrls(structuredContent) } : {}) });
 const error = text => ({ isError: true, content: [{ type: "text", text }] });

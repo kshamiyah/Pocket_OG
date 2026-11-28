@@ -1,0 +1,1 @@
+export const FOOTER = "Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol. Label anything you add that is not from Pocket O&G as 'Not from Pocket O&G'.";
