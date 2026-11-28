@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board from "./Board";
+import DueSheet from "./DueSheet";
 import BedSheet from "./BedSheet";
 import BedRecord from "./BedRecord";
 import VESheet from "./VESheet";
@@ -305,6 +306,7 @@ export default function WardPage({ shift, onEndShift }) {
         onAdmit={() => setSheet({ type: "quick" })}
         onRound={startRound}
         onHandover={() => setSheet({ type: "handover" })}
+        onDue={() => setSheet({ type: "due" })}
         onToggleTheme={toggleTheme}
         onMenu={() => { setConfirmEnd(false); setConfirmClear(null); setSheet({ type: "menu" }); }}
         iolView={
@@ -372,6 +374,9 @@ export default function WardPage({ shift, onEndShift }) {
           onBackHandler={fn => { quickBack.current = fn; }} onClose={() => { closeSheet(); setTab("board"); }} />
       )}
       {sheet?.type === "handover" && <HandoverSheet beds={beds} shift={shift} now={now} removed={removed} iolQueue={iolQueue} onClose={closeSheet} />}
+      {sheet?.type === "due" && (
+        <DueSheet rows={rows} now={now} onClose={closeSheet} onOpenBed={id => setSheet({ type: "bed", bedId: id })} />
+      )}
       {sheet?.type === "iol" && (
         <IOLEntrySheet entry={sheet.entry ?? null} onClose={closeSheet} onSave={entry => {
           const exists = iolQueue.some(e => e.id === entry.id);

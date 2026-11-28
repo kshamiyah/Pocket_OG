@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { splitIgnored, triageBed, triageWard, wardSummary, nextDue, tidy, shortLabel } from "./triage.js"
+import { splitIgnored, triageBed, triageWard, wardSummary, nextDue, dueCentre, tidy, shortLabel } from "./triage.js"
 import { addVE, suggestedStage, secondStageUnlocked, fixAlert, stampObs, obsStatus, setStage } from "./bedModel.js"
 import { resolveWhen } from "./time.js"
 
@@ -103,6 +103,10 @@ describe("triageWard ordering", () => {
     expect(rows.map(r => r.bed.id)).toEqual(["b", "c", "a", "d"])
     const s = wardSummary(rows)
     expect(s).toMatchObject({ women: 3, urgent: 1, warning: 1, delivered: 1 })
+    const due = dueCentre(rows)
+    expect(due.dueNow.map(r => r.bed.id)).toEqual(["b", "c"])
+    expect(due.count).toBe(2)
+    expect(due.coming.every(r => !r.bed.delivery && r.t.shown.length === 0 && r.t.next)).toBe(true)
   })
 })
 

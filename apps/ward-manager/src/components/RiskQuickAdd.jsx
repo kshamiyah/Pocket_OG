@@ -102,7 +102,9 @@ export default function RiskQuickAdd({
     ? "w-full min-h-10 mt-1.5 rounded-lg border border-dashed text-sm font-semibold text-claude-700 dark:text-claude-400 flex items-center justify-center gap-1.5 active:scale-[0.99] border-claude-300 dark:border-claude-800 bg-white dark:bg-gray-900"
     : "w-full min-h-11 rounded-xl border border-dashed text-sm font-semibold text-claude-700 dark:text-claude-400 flex items-center justify-center gap-1.5 active:scale-[0.99] border-claude-300 dark:border-claude-800 mt-2";
 
-  const extraChip = "pl-2 pr-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 min-h-8";
+  const extraChip = admitWizard
+    ? "pl-2.5 pr-2 rounded-xl border text-sm font-semibold inline-flex items-center gap-1.5 bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 min-h-9"
+    : "pl-2 pr-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 min-h-8";
 
   const body = (
     <>
@@ -159,7 +161,7 @@ export default function RiskQuickAdd({
         <p className={TYPE_META}>{compact ? "No match" : "No match. Try PET, PIH, or Browse all."}</p>
       )}
       {(values.length > 0 || admit?.epidural || admit?.rom?.on) && (
-        <div className={`flex flex-wrap gap-1.5 ${compact || admitWizard ? "mt-2" : "gap-1.5"}`}>
+        <div className={`flex flex-wrap ${admitWizard ? "mt-4 pt-3 border-t border-gray-200 dark:border-gray-800 gap-2" : compact ? "mt-2 gap-1.5" : "gap-1.5"}`}>
           {values.map(v => (
             <button key={v} type="button" onClick={() => remove(v)} aria-label={`Remove ${riskShort(v)}`}
               className={`${extraChip} bg-claude-50 dark:bg-claude-950/40 border-claude-200 dark:border-claude-800 text-claude-800 dark:text-claude-300`}>

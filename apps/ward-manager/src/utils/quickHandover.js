@@ -3,7 +3,7 @@
 // be left for later; the board then shows "Add details" until it is filled in.
 
 import { gestFromDigits, newId, prevBirthsNeeded, prevBirthsReady } from "./bedModel";
-import { resolveWhen } from "./time";
+import { HOUR, resolveWhen } from "./time";
 
 export const PUSHING = "Active second stage";
 
@@ -14,7 +14,7 @@ export function emptyCard() {
     bed: null, parity: null, gestDigits: "", stage: null, pushHHMM: null, onset: null, spontHHMM: null, iolReasons: [],
     ves: [], noVE: false, skipped: [],
     iol: { on: false, method: null, hhmm: null },
-    rom: { on: false, type: "SROM", liquor: "Clear", hhmm: null },
+    rom: { on: false, type: "SROM", liquor: "Clear", hhmm: null, daysAgo: null },
     oxy: { on: false, dose: null, hhmm: null },
     contractions: null,
     epidural: false, flags: [], prevBirths: [],
@@ -62,12 +62,70 @@ export function onsetPatch(c, onset) {
  * "1345" → ISO time today at 13:45, or yesterday if 13:45 has not come yet
  * (a VE at 23:30 handed over at 08:00). Null if not a real time.
  */
-export function hhmmToISO(hhmm, now = Date.now()) {
+export function hhmmToISO(hhmm, now = Date.now(), daysAgo = null) {
   if (!/^\d{4}$/.test(hhmm ?? "")) return null;
   const h = +hhmm.slice(0, 2), m = +hhmm.slice(2);
   if (h > 23 || m > 59) return null;
   const clock = `${hhmm.slice(0, 2)}:${hhmm.slice(2)}`;
+  if (daysAgo != null) return resolveWhen({ clock, daysAgo }, now);
   return resolveWhen({ clock, daysAgo: 0 }, now) ?? resolveWhen({ clock, daysAgo: 1 }, now);
+}
+
+const dayStart = (t) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+export function daysAgoOf(iso, now = Date.now()) {
+  if (!iso) return null;
+  return Math.max(0, Math.round((dayStart(now) - dayStart(iso)) / 86400000));
+}
+
+/**
+ * PPROM (and other ROM) date+time as 8 digits: DDMM then HHMM, same keypad as
+ * time and gestation. 26111345 → 26 Nov at 13:45, this year or last if that
+ * would still be in the future.
+ */
+export function dateTimeDigitsToISO(digits, now = Date.now()) {
+  if (!/^\d{8}$/.test(digits ?? "")) return null;
+  const dd = +digits.slice(0, 2), mm = +digits.slice(2, 4), hh = +digits.slice(4, 6), mi = +digits.slice(6, 8);
+  if (dd < 1 || dd > 31 || mm < 1 || mm > 12 || hh > 23 || mi > 59) return null;
+  const n = new Date(now);
+  const build = y => {
+    const d = new Date(y, mm - 1, dd, hh, mi, 0, 0);
+    if (d.getFullYear() !== y || d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+    return d;
+  };
+  let d = build(n.getFullYear());
+  if (!d) return null;
+  if (d.getTime() > now) {
+    const sameCalendarDay = d.getDate() === n.getDate() && d.getMonth() === n.getMonth();
+    if (sameCalendarDay) return null;
+    d = build(n.getFullYear() - 1);
+    if (!d || d.getTime() > now) return null;
+  }
+  if (now - d.getTime() > 120 * 24 * HOUR) return null;
+  return d.toISOString();
+}
+
+/** Keep a typed digit only if DDMMHHMM can still be a real past date and time. */
+export function typeDateTimeDigit(digits, d) {
+  const next = digits + d;
+  if (next.length > 8) return digits;
+  if (next.length === 1 && +next > 3) return digits;
+  if (next.length === 2) {
+    const dd = +next;
+    if (dd < 1 || dd > 31) return digits;
+  }
+  if (next.length === 3 && +next[2] > 1) return digits;
+  if (next.length === 4) {
+    const mm = +next.slice(2, 4);
+    if (mm < 1 || mm > 12) return digits;
+  }
+  if (next.length === 5 && +next[4] > 2) return digits;
+  if (next.length === 6 && +next.slice(4, 6) > 23) return digits;
+  if (next.length === 7 && +next[6] > 5) return digits;
+  return next;
 }
 
 /** Keep a typed digit only if the time can still be real (no 25:00, no 13:75). */
@@ -151,7 +209,7 @@ export function cardBlocker(c) {
 /** The board record for a card, built the same way as Admit builds one. */
 export function bedFromCard(c, now = Date.now(), id = null) {
   const at = new Date(now).toISOString();
-  const romISO = c.rom.on ? hhmmToISO(c.rom.hhmm, now) : null;
+  const romISO = c.rom.on ? hhmmToISO(c.rom.hhmm, now, c.rom.daysAgo ?? null) : null;
   const membranes = c.rom.on ? c.rom.type : "Intact";
   const list = cardVEs(c, now);
   // Membranes go on the latest VE, as on Admit; earlier VEs carry dilation only.

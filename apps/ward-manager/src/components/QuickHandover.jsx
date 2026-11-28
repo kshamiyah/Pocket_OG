@@ -9,7 +9,7 @@ import { BIRTH_MODES, BIRTH_SHORT, IND_METHODS, ONSETS, STAGES, parityShort, pre
 import { getUnitSettings } from "../data/unitSettings";
 import { clock } from "../utils/time";
 import {
-  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeTimeDigit, vesGoDown, withInferredStage,
+  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, dateTimeDigitsToISO, daysAgoOf, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeDateTimeDigit, typeTimeDigit, vesGoDown, withInferredStage,
 } from "../utils/quickHandover";
 import { applyPhraseToCard, parseAdmitPhrase, phraseActionSummary, recoverBedIfPhraseMistake } from "../utils/admitPhraseParse";
 import { isAdmitPhraseText } from "../utils/riskSearch";
@@ -74,6 +74,49 @@ function TimeEntry({ label, onTime, allowNow = false, now }) {
       <p className={TYPE_META}>{label} Type 1 3 4 5 for 13:45; a time later than now counts as yesterday.</p>
       <TimeDisplay digits={digits} />
       {allowNow && <Key className="w-full text-sm" onClick={() => onTime(nowHHMM())}>Now</Key>}
+      <Keypad onDigit={type} onClear={() => setDigits("")} onBack={() => setDigits(d => d.slice(0, -1))} />
+    </div>
+  );
+}
+
+/** "26/11 13:45" as it is typed (DDMM then HHMM). */
+function DateTimeDisplay({ digits }) {
+  const d = digits.padEnd(8, "·");
+  const c = ch => ch === "·" ? <span className="text-gray-300 dark:text-gray-700">0</span> : ch;
+  return (
+    <p className="text-3xl font-bold tabular-nums text-center text-gray-900 dark:text-white">
+      {c(d[0])}{c(d[1])}<span className="text-gray-300 dark:text-gray-600">/</span>{c(d[2])}{c(d[3])}
+      <span className="inline-block w-3" />
+      {c(d[4])}{c(d[5])}<span className="text-gray-300 dark:text-gray-600">:</span>{c(d[6])}{c(d[7])}
+    </p>
+  );
+}
+
+/**
+ * Date then time on the same keypad as gestation and clock times. 2 6 1 1 1 3 4 5
+ * is 26 Nov at 13:45 (this year, or last year if that would still be in the future).
+ */
+function DateTimeEntry({ label, onWhen, allowNow = false, now }) {
+  const [digits, setDigits] = useState("");
+  const commit = d => {
+    const iso = dateTimeDigitsToISO(d, now);
+    if (!iso) return false;
+    onWhen(d.slice(4), daysAgoOf(iso, now) ?? 0);
+    return true;
+  };
+  const type = x => {
+    const next = typeDateTimeDigit(digits, x);
+    if (next.length === 8) {
+      if (commit(next)) setDigits("");
+      else setDigits(next);
+    } else setDigits(next);
+  };
+  const nowHHMM = () => { const x = new Date(now); return `${String(x.getHours()).padStart(2, "0")}${String(x.getMinutes()).padStart(2, "0")}`; };
+  return (
+    <div className="space-y-2">
+      <p className={TYPE_META}>{label} Type 2 6 1 1 1 3 4 5 for 26 Nov at 13:45.</p>
+      <DateTimeDisplay digits={digits} />
+      {allowNow && <Key className="w-full text-sm" onClick={() => onWhen(nowHHMM(), 0)}>Now</Key>}
       <Keypad onDigit={type} onClear={() => setDigits("")} onBack={() => setDigits(d => d.slice(0, -1))} />
     </div>
   );
@@ -450,8 +493,8 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
       question = (
         <>
           {head("PPROM: when did waters go?", false, <span />)}
-          <TimeEntry label="Time membranes ruptured (required)." allowNow now={now}
-            onTime={hhmm => finishOnset({ ...card, rom: { ...card.rom, hhmm } })} />
+          <DateTimeEntry label="Date and time membranes ruptured (required)." allowNow now={now}
+            onWhen={(hhmm, daysAgo) => finishOnset({ ...card, rom: { ...card.rom, hhmm, daysAgo } })} />
         </>
       );
     } else if (timeFor === "spont") {
@@ -490,7 +533,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
           {card.onset === "PPROM" && card.rom.hhmm && (
             <button type="button" onClick={() => setTimeFor("rom")}
               className="w-full min-h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-800 text-left text-sm text-gray-700 dark:text-gray-300">
-              <b>Membranes ruptured:</b> {hmText(card.rom.hhmm, now)} · tap to change
+              <b>Membranes ruptured:</b> {clock(hhmmToISO(card.rom.hhmm, now, card.rom.daysAgo ?? null), now)} · tap to change
             </button>
           )}
           {card.onset === "Spontaneous" && card.spontHHMM && (
@@ -561,7 +604,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
     onset: !cardOnset(card) ? null : cardOnset(card) === "Induced"
       ? `${ONSET_BTN.Induced}${card.iol.method ? ` ${card.iol.method}` : ""}`
       : cardOnset(card) === "PPROM" && card.rom.hhmm
-        ? `PPROM ${hmText(card.rom.hhmm, now)}`
+        ? `PPROM ${clock(hhmmToISO(card.rom.hhmm, now, card.rom.daysAgo ?? null), now)}`
         : cardOnset(card) === "Spontaneous" && card.spontHHMM
           ? `Spont ${hmText(card.spontHHMM, now)}`
           : ONSET_BTN[cardOnset(card)],
@@ -603,13 +646,13 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
           </button>
         </div>
       )}>
-      <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 -mx-5 px-5 scrollbar-hide">
+      <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain py-1.5 -mx-5 px-5 scrollbar-hide">
         {QUICK_STEPS.map(s => {
           const v = chipText[s], later = card.skipped.includes(s) && !v;
           const on = step === s;
           return (
             <button key={s} type="button" onClick={() => goTo(s)} disabled={s !== "bed" && !card.bed}
-              className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors ${on ? "ring-2 ring-claude-500 ring-offset-1 dark:ring-offset-gray-950 border-claude-300 dark:border-claude-800" : ""} ${v
+              className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors ${on ? "border-claude-600 dark:border-claude-500 ring-2 ring-inset ring-claude-500" : ""} ${v
                 ? "bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white max-w-[9.5rem] truncate"
                 : later ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200/60 dark:border-amber-900/60 text-amber-800 dark:text-amber-300"
                 : "border-gray-200 dark:border-gray-800 text-gray-500 dark:text-gray-400 bg-white dark:bg-gray-950"}`}>
@@ -618,13 +661,13 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
           );
         })}
       </div>
-      <div className="min-h-[min(48dvh,400px)] flex flex-col">
+      <div className="h-[min(52dvh,28rem)] overflow-y-auto overscroll-contain flex flex-col">
         <div className="space-y-4 flex-1 pt-1">{question}</div>
       </div>
       {showRomTimePad && (
         <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-2.5 space-y-2">
-          <TimeEntry label="Time membranes ruptured." allowNow now={now}
-            onTime={hhmm => { patchIn("rom", { hhmm }); setTimeFor(null); }} />
+          <DateTimeEntry label="Date and time membranes ruptured." allowNow now={now}
+            onWhen={(hhmm, daysAgo) => { patchIn("rom", { hhmm, daysAgo }); setTimeFor(null); }} />
           <button type="button" onClick={() => setTimeFor(null)} className="text-sm font-semibold text-gray-500 underline underline-offset-4">Cancel</button>
         </div>
       )}

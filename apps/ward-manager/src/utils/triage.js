@@ -224,3 +224,16 @@ export function wardSummary(rows) {
     nextAt: nexts[0] ?? null,
   };
 }
+
+/** Home-screen due list: what needs doing now, then what is next, per live bed. */
+export function dueCentre(rows) {
+  const dueNow = [];
+  const coming = [];
+  for (const row of rows) {
+    if (row.bed.delivery) continue;
+    if (row.t.shown.length) dueNow.push(row);
+    else if (row.t.next) coming.push(row);
+  }
+  coming.sort((a, b) => a.t.next.at - b.t.next.at);
+  return { dueNow, coming, count: dueNow.length };
+}

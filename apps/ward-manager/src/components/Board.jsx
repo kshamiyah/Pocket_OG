@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { fmtAge, clock, MIN } from "../utils/time";
 import { lastVE, obsStatus, obsTracked, parityShort, riskShort, stageLabel, currentOxytocin, doctorLabel, malpresentation } from "../utils/bedModel";
-import { shortLabel } from "../utils/triage";
+import { dueCentre, shortLabel } from "../utils/triage";
 import { iolEntryTier } from "../utils/iolPriority";
 import {
   CARD, CARD_DUE, CARD_URGENT, ICON_BTN, TYPE_DISPLAY, TYPE_META, TYPE_OVERLINE,
   BTN, BTN_PRIMARY, BTN_SECONDARY, CHIP_ON, TYPE_UI_SM, TYPE_CAPTION,
 } from "../ui/styles";
-import { IconClipboard, IconMoon, IconMore, IconPlus, IconRound, IconSun } from "../ui/icons";
+import { IconBell, IconClipboard, IconMoon, IconMore, IconPlus, IconRound, IconSun } from "../ui/icons";
 
 // Reviewed but still present: a muted red edge, so it reads as "being watched".
 const CARD_WATCH = "rounded-xl border bg-gray-50 dark:bg-gray-900/60 border-red-200 dark:border-red-950 border-dashed";
@@ -129,7 +129,7 @@ function Section({ title, count, tone = "ok", children }) {
 
 export default function Board({
   rows, summary, now, shift, dark, flashId, iolQueue, tab, onTab,
-  onOpenBed, onAdmit, onRound, onHandover, onToggleTheme, onMenu, iolView,
+  onOpenBed, onAdmit, onRound, onHandover, onDue, onToggleTheme, onMenu, iolView,
 }) {
   const [showDelivered, setShowDelivered] = useState(false);
   const urgent = rows.filter(r => r.t.tier === "urgent");
@@ -142,6 +142,7 @@ export default function Board({
   const nearEnd = msLeft != null && msLeft > 0 && msLeft <= 30 * MIN;
   const overTime = msLeft != null && msLeft <= 0;
   const iolUrgent = iolQueue.filter(e => iolEntryTier(e) <= 1).length;
+  const dueCount = dueCentre(rows).count;
 
   const summaryBits = [
     `${summary.women} not yet delivered`,
@@ -165,7 +166,15 @@ export default function Board({
                 {msLeft != null && <> · <span className={overTime ? "text-red-600 dark:text-red-400 font-semibold" : nearEnd ? "text-claude-700 dark:text-claude-400 font-semibold" : ""}>{overTime ? "overtime" : `${fmtAge(msLeft)} left`}</span></>}
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button type="button" onClick={onDue} className={`${ICON_BTN} relative`} aria-label={dueCount ? `Due and coming up, ${dueCount} due now` : "Due and coming up"}>
+                <IconBell />
+                {dueCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] px-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center tabular-nums">
+                    {dueCount > 9 ? "9+" : dueCount}
+                  </span>
+                )}
+              </button>
               <button type="button" onClick={onToggleTheme} className={ICON_BTN} aria-label={dark ? "Switch to day mode" : "Switch to night mode"}>
                 {dark ? <IconSun /> : <IconMoon />}
               </button>

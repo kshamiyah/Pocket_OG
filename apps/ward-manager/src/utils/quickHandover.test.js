@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeTimeDigit, vesGoDown, withInferredStage } from "./quickHandover.js"
+import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, dateTimeDigitsToISO, daysAgoOf, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeDateTimeDigit, typeTimeDigit, vesGoDown, withInferredStage } from "./quickHandover.js"
 import { computeAlerts } from "./wardAlerts.js"
 
 const NOW = new Date(2024, 5, 1, 14, 0).getTime() // 14:00 local
@@ -18,6 +18,22 @@ describe("quick handover times", () => {
     expect(typeTimeDigit("2", "5")).toBe("2")
     expect(typeTimeDigit("13", "7")).toBe("13")
     expect(typeTimeDigit("134", "5")).toBe("1345")
+  })
+  it("reads PPROM date+time as DDMM then HHMM, including a couple of days ago", () => {
+    expect(dateTimeDigitsToISO("31051345", NOW)).toBe(at(13, 45, 1))
+    expect(daysAgoOf(dateTimeDigitsToISO("30051000", NOW), NOW)).toBe(2)
+    expect(hhmmToISO("1000", NOW, 2)).toBe(at(10, 0, 2))
+    expect(typeDateTimeDigit("", "4")).toBe("")
+    expect(typeDateTimeDigit("3", "1")).toBe("31")
+    expect(typeDateTimeDigit("311", "3")).toBe("311")
+    expect(dateTimeDigitsToISO("01061430", NOW)).toBeNull()
+  })
+  it("saves a PPROM ROM time from two days ago onto the board", () => {
+    const b = bedFromCard(full({
+      onset: "PPROM",
+      rom: { on: true, type: "SROM", liquor: "Clear", hhmm: "1000", daysAgo: 2 },
+    }), NOW)
+    expect(b.membranesTime).toBe(at(10, 0, 2))
   })
 })
 

@@ -26,6 +26,12 @@ export const IconClipboard = ({ className = "w-5 h-5" }) => (
 export const IconMore = ({ className = "w-5 h-5" }) => (
   <svg viewBox="0 0 24 24" strokeWidth={2.6} className={className} {...base}><path d="M6 12h.01M12 12h.01M18 12h.01" /></svg>
 );
+export const IconBell = ({ className = "w-5 h-5" }) => (
+  <svg viewBox="0 0 24 24" strokeWidth={2} className={className} {...base}>
+    <path d="M6 9a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" />
+    <path d="M10 20a2 2 0 0 0 4 0" />
+  </svg>
+);
 export const IconRound = ({ className = "w-5 h-5" }) => (
   <svg viewBox="0 0 24 24" strokeWidth={2} className={className} {...base}><path d="M4 12a8 8 0 1 0 2.3-5.7" /><path d="M4 4v4h4" /></svg>
 );
