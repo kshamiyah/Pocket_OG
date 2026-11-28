@@ -136,6 +136,22 @@ export function parityNum(p) {
   return m ? Number(m[1]) : null;
 }
 
+/** How many prior delivery modes to record for this parity (0 for nulliparous). */
+export function prevBirthsNeeded(parity) {
+  if (!parity || parity === "Para 0") return 0;
+  const n = parityNum(parity);
+  if (n != null) return n;
+  if (parity === "Para 4+") return 4;
+  return 0;
+}
+
+/** True when each required previous birth has a mode recorded. */
+export function prevBirthsReady(parity, prevBirths = []) {
+  const n = prevBirthsNeeded(parity);
+  if (n === 0) return true;
+  return Array.from({ length: n }, (_, i) => prevBirths?.[i]).every(Boolean);
+}
+
 /** Previous births in order, short form: "SVD, Em CS". Empty if none recorded. */
 export function birthHistory(bed) {
   return (bed.prevBirths ?? []).filter(Boolean).map(b => BIRTH_SHORT[b] ?? b).join(", ");

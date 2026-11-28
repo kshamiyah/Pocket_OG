@@ -71,6 +71,7 @@ function timelineEvents(bed, now) {
   const add = (time, text) => { if (time && Number.isFinite(new Date(time).getTime())) ev.push({ time, text }); };
   add(bed.admissionTime, "Admitted");
   if (bed.modeOfOnset === "Induced") add(bed.inductionStartTime, `IOL started${bed.inductionMethod ? ` (${bed.inductionMethod})` : ""}`);
+  if (bed.modeOfOnset === "Spontaneous") add(bed.spontaneousOnsetTime, "Spontaneous labour");
   const memb = membraneStatus(bed);
   if (memb.time) add(memb.time, `${memb.status === "AROM" || bed.armTime ? "ARM" : "Membranes ruptured"}${memb.liquor ? `, ${memb.liquor.toLowerCase()} liquor` : ""}`);
   else if (bed.armTime) add(bed.armTime, "ARM");

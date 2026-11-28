@@ -1,22 +1,23 @@
 // Quick handover card: one woman at a time, tap-only, in the order handover is
-// spoken (bed, parity, gestation, stage, onset, VEs, extras). Anything not heard can
+// spoken (bed, parity, gestation, onset, stage, VEs, extras). Anything not heard can
 // be left for later; the board then shows "Add details" until it is filled in.
 
-import { gestFromDigits, newId } from "./bedModel";
+import { gestFromDigits, newId, prevBirthsNeeded, prevBirthsReady } from "./bedModel";
 import { resolveWhen } from "./time";
 
 export const PUSHING = "Active second stage";
 
-export const QUICK_STEPS = ["bed", "parity", "gest", "stage", "onset", "ve", "extras"];
+export const QUICK_STEPS = ["bed", "parity", "gest", "onset", "ve", "synto", "stage"];
 
 export function emptyCard() {
   return {
-    bed: null, parity: null, gestDigits: "", stage: null, pushHHMM: null, onset: null, iolReasons: [],
+    bed: null, parity: null, gestDigits: "", stage: null, pushHHMM: null, onset: null, spontHHMM: null, iolReasons: [],
     ves: [], noVE: false, skipped: [],
     iol: { on: false, method: null, hhmm: null },
     rom: { on: false, type: "SROM", liquor: "Clear", hhmm: null },
     oxy: { on: false, dose: null, hhmm: null },
-    epidural: false, flags: [],
+    contractions: null,
+    epidural: false, flags: [], prevBirths: [],
   };
 }
 
@@ -93,10 +94,31 @@ export function cardVEs(c, now = Date.now()) {
 /** A later VE with less dilation than an earlier one is usually a typo. */
 export const vesGoDown = (c, now = Date.now()) => cardVEs(c, now).some((v, i, a) => i > 0 && v.dil < a[i - 1].dil);
 
+/**
+ * Phase of labour from the latest VE (same thresholds as suggestedStage in bedModel).
+ * Pushing cannot be inferred from dilation alone; 10 cm → passive second stage.
+ */
+export function inferStageFromVEs(c, now = Date.now()) {
+  if (c.noVE || !c.ves.length) return null;
+  const latest = cardVEs(c, now).at(-1);
+  if (!latest?.dil) return null;
+  if (latest.dil >= 10) return "Passive second stage";
+  if (latest.dil >= 4) return "Active first stage";
+  return "Latent";
+}
+
+/** Set stage from VEs when the clinician has not picked a phase yet. */
+export function withInferredStage(c, now = Date.now()) {
+  if (c.stage) return c;
+  const inf = inferStageFromVEs(c, now);
+  return inf ? { ...c, stage: inf } : c;
+}
+
 /** What the card is still missing; she can be saved with these gaps. */
 export function cardMissing(c) {
   const m = [];
   if (!c.parity) m.push("parity");
+  else if (!prevBirthsReady(c.parity, c.prevBirths)) m.push("previous births");
   if (!cardGestation(c)) m.push("gestation");
   if (!c.stage) m.push("stage");
   if (!cardOnset(c)) m.push("onset");
@@ -125,22 +147,30 @@ export function bedFromCard(c, now = Date.now(), id = null) {
   const membranes = c.rom.on ? c.rom.type : "Intact";
   const list = cardVEs(c, now);
   // Membranes go on the latest VE, as on Admit; earlier VEs carry dilation only.
-  const ves = list.map((v, i) => ({
+  let ves = list.map((v, i) => ({
     id: newId("ve"), time: v.iso, dilation: v.dil,
     ...(i === list.length - 1 ? { membranes, membranesTime: romISO, liquor: romISO ? c.rom.liquor : null } : {}),
   }));
+  if (c.contractions != null && ves.length) {
+    ves = ves.map((v, i) => (i === ves.length - 1 ? { ...v, contractions: c.contractions } : v));
+  }
   const latest = ves.at(-1)?.time ?? null;
   // Established labour starts at the first VE of 4 cm or more (as on Admit).
   const firstActive = ves.find(v => v.dilation >= 4)?.time;
   const stageTime = (c.stage === "Active first stage" ? firstActive : null) ?? latest ?? at;
   const oxyISO = c.oxy.on ? hhmmToISO(c.oxy.hhmm, now) : null;
   const iolISO = c.iol.on ? hhmmToISO(c.iol.hhmm, now) : null;
+  const spontISO = c.onset === "Spontaneous" && c.spontHHMM ? hhmmToISO(c.spontHHMM, now) : null;
   return {
     id: id ?? newId("bed"), bedNumber: c.bed, admissionTime: at,
-    parity: c.parity, prevBirths: [], gestation: cardGestation(c),
+    parity: c.parity,
+    prevBirths: Array.from({ length: prevBirthsNeeded(c.parity) }, (_, i) => c.prevBirths?.[i] ?? null),
+    gestation: cardGestation(c),
     modeOfOnset: cardOnset(c),
     inductionMethod: c.iol.on ? c.iol.method : null, iolReasons: c.iol.on ? c.iolReasons ?? [] : [], inductionStartTime: iolISO,
-    analgesia: c.epidural ? "Epidural" : "None", riskFlags: c.flags, labourStage: c.stage,
+    spontaneousOnsetTime: spontISO,
+    analgesia: c.epidural ? "Epidural" : "None", riskFlags: c.flags,
+    labourStage: c.stage ?? inferStageFromVEs(c, now),
     activeFirstStageStartTime: c.stage === "Active first stage" ? stageTime : null,
     // Pushing runs from when she started, which the VE cannot tell us; a 10 cm VE
     // is when she was found fully dilated.

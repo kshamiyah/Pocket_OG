@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Sheet from "../ui/Sheet";
-import RiskPicker from "./RiskPicker";
+import RiskQuickAdd from "./RiskQuickAdd";
 import SubPage from "../ui/SubPage";
 import { useSubPage } from "../ui/useSubPage";
 import { IconChevron } from "../ui/icons";
@@ -230,7 +230,7 @@ export default function EditSheet({ bed, existingNumbers = [], onSave, onClose }
           </div>
         </SubPage>
       )}
-      <RiskPicker line values={flags} onChange={setFlags} backLabel="Edit" />
+      <RiskQuickAdd values={flags} onChange={setFlags} backLabel="Edit" />
       {admOpen ? (
         <WhenPicker tight label="Admission time" value={admWhen} onChange={setAdmWhen} presets={[0, 30, 60, 120]} />
       ) : (

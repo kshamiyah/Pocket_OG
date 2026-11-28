@@ -1,22 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import Sheet from "../ui/Sheet";
-import RiskPicker from "./RiskPicker";
-import { Chip, Label } from "../ui/atoms";
+import RiskQuickAdd from "./RiskQuickAdd";
+import { RisksPage } from "./RiskPicker";
+import { useSubPage } from "../ui/useSubPage";
+import { Chip, ChipRow, Label } from "../ui/atoms";
 import { BTN, BTN_PRIMARY, BTN_SECONDARY, TYPE_META } from "../ui/styles";
-import { IND_METHODS, LIQUORS, LIQUOR_SHORT, ONSETS, STAGES, parityShort } from "../utils/bedModel";
+import { BIRTH_MODES, BIRTH_SHORT, IND_METHODS, ONSETS, STAGES, parityShort, prevBirthsNeeded, prevBirthsReady } from "../utils/bedModel";
 import { getUnitSettings } from "../data/unitSettings";
 import { clock } from "../utils/time";
 import {
-  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, onsetPatch, typeTimeDigit, vesGoDown,
+  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, typeTimeDigit, vesGoDown, withInferredStage,
 } from "../utils/quickHandover";
+import { applyPhraseToCard, parseAdmitPhrase, phraseActionSummary } from "../utils/admitPhraseParse";
 
 const ROOMS = ["Pool", "HDU", "Triage", "Theatre", "Recovery"];
 const PARITY = [["Para 0", "P0"], ["Para 1", "P1"], ["Para 2", "P2"], ["Para 3", "P3"], ["Para 4+", "P4+"]];
 const STAGE_BTN = { "Latent": "Latent", "Active first stage": "Active", "Passive second stage": "Passive 2nd", "Active second stage": "Pushing" };
+/** Manual picks only; active 1st stage is set from the latest VE (≥4 cm). */
+const STAGE_PICK = STAGES.filter(s => s !== "Active first stage");
 const ONSET_BTN = { Spontaneous: "Spont", Induced: "IOL", PPROM: "PPROM" };
-const STEP_LABEL = { bed: "Bed", parity: "Parity", gest: "Gestation", stage: "Stage", onset: "Onset", ve: "VEs", extras: "Extras" };
-// Common flags as one-tap toggles; the full list is under "More risk factors".
-const QUICK_FLAGS = [["GBS+", "GBS+"], ["Pre-eclampsia", "PET"], ["Previous LSCS", "Prev CS"]];
+const BIRTH_ORD = ["1st", "2nd", "3rd", "4th"];
+const BIRTH_LABEL = { SVD: "SVD", Instrumental: "Instrumental", "Emergency CS": "Em CS", "Elective CS": "El CS" };
+const STEP_LABEL = { bed: "Bed", parity: "Parity", gest: "Gestation", stage: "Phase", onset: "Onset", ve: "VEs", synto: "Synto" };
 
 const norm = x => String(x ?? "").trim().toLowerCase();
 const hmText = (hhmm, now) => {
@@ -93,21 +98,48 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
   const [added, setAdded] = useState([]);       // [{ id, bed, card }] saved this handover
   const [confirmClose, setConfirmClose] = useState(false);
   const typed = useRef(null);
+  const [phraseFlash, setPhraseFlash] = useState(null);
   const oxyMax = getUnitSettings().oxytocinMax;
+  const riskBrowse = useSubPage();
 
   const patch = p => { setCard(c => ({ ...c, ...p })); setConfirmClose(false); };
   const patchIn = (key, p) => setCard(c => ({ ...c, [key]: { ...c[key], ...p } }));
-  const done = (c, s) => s === "bed" ? !!c.bed : s === "parity" ? !!c.parity : s === "gest" ? !!cardGestation(c)
-    : s === "stage" ? !!c.stage : s === "onset" ? !!cardOnset(c) : s === "ve" ? c.noVE || c.ves.length > 0 : true;
+  const syntoReady = c => c.contractions != null && (!c.oxy.on || (c.oxy.dose && c.oxy.hhmm));
+  const done = (c, s) => s === "bed" ? !!c.bed : s === "parity" ? !!c.parity && prevBirthsReady(c.parity, c.prevBirths) : s === "gest" ? !!cardGestation(c)
+    : s === "stage" ? !!c.stage : s === "onset" ? !!cardOnset(c) : s === "ve" ? c.noVE || c.ves.length > 0
+    : s === "synto" ? syntoReady(c) : true;
   const goTo = s => { setVeDil(null); setTimeFor(null); if (s !== step) { setHist(h => [...h, step]); setStep(s); } };
+  const finishOnset = c => {
+    setTimeFor(null);
+    const next = { ...c, skipped: c.skipped.filter(x => x !== "onset") };
+    setCard(next);
+    advance(next, "onset");
+  };
+  const pickOnset = o => {
+    const c = { ...card, ...onsetPatch(card, o), skipped: card.skipped.filter(x => x !== "onset") };
+    setCard(c);
+    setConfirmClose(false);
+    if (o === "PPROM") setTimeFor(c.rom.hhmm ? null : "rom");
+    else if (o === "Spontaneous") setTimeFor("spont");
+    else if (o === "Induced") setTimeFor(null);
+    else finishOnset(c);
+  };
   // Move to the next question not yet answered or left for later.
   const advance = (c, from = step) => {
     const i = QUICK_STEPS.indexOf(from);
-    goTo(QUICK_STEPS.slice(i + 1).find(s => !done(c, s) && !c.skipped.includes(s)) ?? "extras");
+    const next = QUICK_STEPS.slice(i + 1).find(s => !done(c, s) && !c.skipped.includes(s));
+    if (next) goTo(next);
   };
   const answer = (p, s = step) => {
-    const c = { ...card, ...p, skipped: card.skipped.filter(x => x !== s) };
+    let c = { ...card, ...p, skipped: card.skipped.filter(x => x !== s) };
+    if (s === "ve") c = withInferredStage(c, now);
     setCard(c); setConfirmClose(false); advance(c, s);
+  };
+  const leaveVEs = c => {
+    const next = withInferredStage(c, now);
+    setCard(next);
+    setConfirmClose(false);
+    advance(next, "ve");
   };
   const back = () => {
     setVeDil(null); setTimeFor(null);
@@ -122,6 +154,54 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
   const missing = cardMissing(card);
   const blocker = cardBlocker(card);
   const reset = () => { setCard(emptyCard()); setStep("bed"); setHist([]); setVeDil(null); setTimeFor(null); setEditingId(null); setConfirmClose(false); };
+
+  const applyAdmitPhrase = text => {
+    const ctx = { flags: card.flags, epidural: card.epidural, rom: card.rom };
+    const { actions, remainder } = parseAdmitPhrase(text, ctx);
+    if (!actions.length) return false;
+    const { card: next, timeFor: tf, veDil: vd } = applyPhraseToCard(card, actions, now);
+    setCard(next);
+    setConfirmClose(false);
+    const summary = phraseActionSummary(actions);
+    setPhraseFlash(remainder ? `Filled: ${summary}. Left over: ${remainder}` : `Filled: ${summary}. Check the chips above.`);
+    if (tf) setTimeFor(tf);
+    if (vd != null) { setVeDil(vd); goTo("ve"); }
+    else {
+      const open = QUICK_STEPS.find(s => !done(next, s) && !next.skipped.includes(s));
+      goTo(open ?? QUICK_STEPS.at(-1));
+    }
+    return summary;
+  };
+
+  const ensureLscsFlag = (flags, mode) => (
+    mode?.endsWith("CS") && !flags.includes("Previous LSCS") ? [...flags, "Previous LSCS"] : flags
+  );
+  const setPrevBirth = (i, mode) => {
+    const n = prevBirthsNeeded(card.parity);
+    const births = Array.from({ length: n }, (_, k) => card.prevBirths?.[k] ?? null);
+    births[i] = births[i] === mode ? null : mode;
+    patch({ prevBirths: births, flags: ensureLscsFlag(card.flags, births[i]) });
+  };
+
+  const applyAdmitCmd = hit => {
+    if (hit.id === "epidural") patch({ epidural: true });
+    else if (hit.id === "no-epidural") patch({ epidural: false });
+    else if (hit.id === "membranes-intact") {
+      if (card.onset === "PPROM") patch({ onset: null, rom: { on: false, type: "SROM", liquor: "Clear", hhmm: null } });
+      else patch({ rom: { on: false, type: "SROM", liquor: "Clear", hhmm: null } });
+    } else if (hit.id === "srom") {
+      patch({ rom: { ...card.rom, on: true, type: "SROM" } });
+      if (!card.rom.hhmm && card.onset !== "PPROM") setTimeFor("rom");
+    } else if (hit.id === "arom") {
+      patch({ rom: { ...card.rom, on: true, type: "AROM" } });
+      if (!card.rom.hhmm && card.onset !== "PPROM") setTimeFor("rom");
+    } else if (hit.liquor) {
+      patch({ rom: { ...card.rom, on: true, type: card.rom.type || "SROM", liquor: hit.liquor } });
+      if (!card.rom.hhmm && card.onset !== "PPROM") setTimeFor("rom");
+    }
+  };
+  const romTimeOnOnset = step === "onset" && (timeFor === "rom" || (card.onset === "PPROM" && !card.rom.hhmm));
+  const showRomTimePad = card.rom.on && !card.rom.hhmm && !romTimeOnOnset;
 
   const save = () => {
     if (blocker) return;
@@ -144,6 +224,12 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
     onBackHandler(() => (card.bed ? setConfirmClose(c => c || true) : onClose()));
     return () => onBackHandler(null);
   });
+
+  useEffect(() => {
+    if (!phraseFlash) return;
+    const t = setTimeout(() => setPhraseFlash(null), 6000);
+    return () => clearTimeout(t);
+  }, [phraseFlash]);
 
   // ── The current question ─────────────────────────────────────────────
   const head = (title, canSkip = true, right = null) => (
@@ -183,12 +269,36 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
       </>
     );
   } else if (step === "parity") {
+    const nBirths = prevBirthsNeeded(card.parity);
+    const births = Array.from({ length: nBirths }, (_, i) => card.prevBirths?.[i] ?? null);
     question = (
       <>
-        {head("Parity")}
+        {head("Parity", nBirths === 0)}
         <div className="grid grid-cols-5 gap-2">
-          {PARITY.map(([v, l]) => <Key key={v} on={card.parity === v} onClick={() => answer({ parity: v })}>{l}</Key>)}
+          {PARITY.map(([v, l]) => (
+            <Key key={v} on={card.parity === v} onClick={() => {
+              if (v === "Para 0") answer({ parity: v, prevBirths: [] });
+              else patch({ parity: v, prevBirths: [] });
+            }}>{l}</Key>
+          ))}
         </div>
+        {nBirths > 0 && (
+          <div className="space-y-2.5 pt-1">
+            <p className={TYPE_META}>How did she deliver previously? (oldest first)</p>
+            {births.map((_, i) => (
+              <div key={i} className="space-y-1">
+                <span className={`${TYPE_META} font-semibold`}>{BIRTH_ORD[i] ?? `${i + 1}th`} birth</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {BIRTH_MODES.map(m => (
+                    <Key key={m} className="text-sm min-h-10" on={births[i] === m} onClick={() => setPrevBirth(i, m)}>{BIRTH_LABEL[m]}</Key>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <Key className="w-full" onClick={() => answer({ parity: card.parity, prevBirths: births })}
+              disabled={!prevBirthsReady(card.parity, births)}>Continue</Key>
+          </div>
+        )}
       </>
     );
   } else if (step === "gest") {
@@ -210,6 +320,51 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
         <Keypad onDigit={typeG} onClear={() => patch({ gestDigits: "" })} onBack={() => patch({ gestDigits: card.gestDigits.slice(0, -1) })} />
       </>
     );
+  } else if (step === "synto") {
+    const timeLineOxy = () => {
+      if (timeFor === "oxy") {
+        return <TimeEntry label="When oxytocin started." allowNow now={now}
+          onTime={t => { patchIn("oxy", { hhmm: t }); setTimeFor(null); }} />;
+      }
+      return (
+        <button type="button" onClick={() => setTimeFor("oxy")}
+          className={`w-full min-h-10 px-3 rounded-lg border text-left text-sm ${!card.oxy.hhmm ? "border-red-300 dark:border-red-900 text-red-700 dark:text-red-400" : "border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300"}`}>
+          <b>Started:</b> {card.oxy.hhmm ? hmText(card.oxy.hhmm, now) : "needed, tap to type"}
+        </button>
+      );
+    };
+    question = (
+      <>
+        {head("Oxytocin")}
+        <div className="grid grid-cols-2 gap-2">
+          <Key className="text-sm" on={!card.oxy.on} onClick={() => patch({ oxy: { on: false, dose: null, hhmm: null } })}>No synto</Key>
+          <Key className="text-sm" on={card.oxy.on} onClick={() => patchIn("oxy", { on: true })}>On synto</Key>
+        </div>
+        {card.oxy.on && (
+          <div className="space-y-2 rounded-xl border border-gray-200 dark:border-gray-800 p-2.5">
+            <Label tight hint="mU/min now">Dose</Label>
+            {timeFor !== "oxy" && (
+              <div className="grid grid-cols-10 gap-1">
+                {Array.from({ length: oxyMax }, (_, i) => i + 1).map(n => (
+                  <Chip key={n} small className="!px-0" aria-label={`${n} mU/min`} on={card.oxy.dose === n}
+                    onClick={() => { patchIn("oxy", { dose: n }); if (!card.oxy.hhmm) setTimeFor("oxy"); }}>{n}</Chip>
+                ))}
+              </div>
+            )}
+            {timeFor === "oxy" && card.oxy.dose && <p className="text-sm font-semibold text-gray-900 dark:text-white">{card.oxy.dose} mU/min</p>}
+            {timeLineOxy()}
+          </div>
+        )}
+        <div>
+          <Label tight hint="NG229 · for CTG and hyperstimulation">Contractions in 10 min</Label>
+          <ChipRow small options={[1, 2, 3, 4, 5, 6, 7, 8]} value={card.contractions} onChange={n => {
+            const c = { ...card, contractions: n, skipped: card.skipped.filter(x => x !== "synto") };
+            setCard(c);
+            if (syntoReady(c)) advance(c, "synto");
+          }} />
+        </div>
+      </>
+    );
   } else if (step === "stage") {
     question = timeFor === "push" ? (
       <>
@@ -218,9 +373,16 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
       </>
     ) : (
       <>
-        {head("Stage")}
+        {head("Phase of labour", card.ves.length > 0)}
+        {(() => {
+          const inf = inferStageFromVEs(card, now);
+          const latest = cardVEs(card, now).at(-1);
+          return inf && latest ? (
+            <p className={`${TYPE_META} -mt-1`}>Latest VE {latest.dil} cm → {STAGE_BTN[inf]}. Change if she is pushing or still latent.</p>
+          ) : null;
+        })()}
         <div className="grid grid-cols-2 gap-2">
-          {STAGES.map(s => (
+          {STAGE_PICK.map(s => (
             <Key key={s} on={card.stage === s} onClick={() => {
               // Pushing asks for its start time first: the alerts run from it.
               if (s === PUSHING && !card.pushHHMM) { patch({ stage: s }); setTimeFor("push"); }
@@ -238,14 +400,62 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
     );
   } else if (step === "onset") {
     const current = cardOnset(card);
-    question = (
-      <>
-        {head("Onset")}
-        <div className="grid grid-cols-3 gap-2">
-          {ONSETS.map(o => <Key key={o} on={current === o} onClick={() => answer(onsetPatch(card, o))}>{ONSET_BTN[o]}</Key>)}
-        </div>
-      </>
-    );
+    if (timeFor === "rom") {
+      question = (
+        <>
+          {head("PPROM: when did waters go?", false, <span />)}
+          <TimeEntry label="Time membranes ruptured (required)." allowNow now={now}
+            onTime={hhmm => finishOnset({ ...card, rom: { ...card.rom, hhmm } })} />
+        </>
+      );
+    } else if (timeFor === "spont") {
+      question = (
+        <>
+          {head("When did labour start?", false, <button type="button" onClick={() => finishOnset(card)} className="shrink-0 min-h-9 px-2 text-sm font-semibold text-gray-500 dark:text-gray-400 underline underline-offset-4">Skip</button>)}
+          <TimeEntry label="If handed over, type the time labour started." allowNow now={now}
+            onTime={hhmm => finishOnset({ ...card, spontHHMM: hhmm })} />
+        </>
+      );
+    } else {
+      question = (
+        <>
+          {head("Onset of labour")}
+          <div className="grid grid-cols-3 gap-2">
+            {ONSETS.map(o => <Key key={o} on={current === o} onClick={() => pickOnset(o)}>{ONSET_BTN[o]}</Key>)}
+          </div>
+          {card.iol.on && (
+            <div className="space-y-2 rounded-xl border border-gray-200 dark:border-gray-800 p-2.5">
+              <Label tight>Induction method</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {IND_METHODS.map(m => <Chip key={m} small on={card.iol.method === m} onClick={() => patchIn("iol", { method: card.iol.method === m ? null : m })}>{m}</Chip>)}
+              </div>
+              {timeFor === "iol" ? (
+                <TimeEntry label="When induction started." allowNow now={now}
+                  onTime={hhmm => { patchIn("iol", { hhmm }); setTimeFor(null); }} />
+              ) : (
+                <button type="button" onClick={() => setTimeFor("iol")}
+                  className={`w-full min-h-10 px-3 rounded-lg border text-left text-sm ${card.iol.hhmm ? "border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300" : "border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300"}`}>
+                  <b>IOL started:</b> {card.iol.hhmm ? hmText(card.iol.hhmm, now) : "optional, tap to type"}
+                </button>
+              )}
+              <Key className="w-full text-sm" onClick={() => finishOnset(card)}>Continue</Key>
+            </div>
+          )}
+          {card.onset === "PPROM" && card.rom.hhmm && (
+            <button type="button" onClick={() => setTimeFor("rom")}
+              className="w-full min-h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-800 text-left text-sm text-gray-700 dark:text-gray-300">
+              <b>Membranes ruptured:</b> {hmText(card.rom.hhmm, now)} · tap to change
+            </button>
+          )}
+          {card.onset === "Spontaneous" && card.spontHHMM && (
+            <button type="button" onClick={() => setTimeFor("spont")}
+              className="w-full min-h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-800 text-left text-sm text-gray-700 dark:text-gray-300">
+              <b>Labour since:</b> {hmText(card.spontHHMM, now)} · tap to change
+            </button>
+          )}
+        </>
+      );
+    }
   } else if (step === "ve") {
     const list = cardVEs(card, now);
     const rows = list.length > 0 && (
@@ -270,7 +480,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
           <TimeEntry label="Time of this VE." allowNow now={now} onTime={hhmm => {
             // Stays on this page, so the next VE heard can be added in any order.
             // A second VE at the same time replaces the first (a correction).
-            setCard(c => ({ ...c, noVE: false, ves: [...c.ves.filter(v => v.hhmm !== hhmm), { dil: veDil, hhmm }], skipped: c.skipped.filter(x => x !== "ve") }));
+            setCard(c => withInferredStage({ ...c, noVE: false, ves: [...c.ves.filter(v => v.hhmm !== hhmm), { dil: veDil, hhmm }], skipped: c.skipped.filter(x => x !== "ve") }, now));
             setVeDil(null);
           }} />
         </>
@@ -285,107 +495,50 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <Key key={n} onClick={() => setVeDil(n)}>{n}</Key>)}
           </div>
           {list.length
-            ? <Key className="w-full text-sm" onClick={() => advance(card)}>Done with VEs</Key>
+            ? <Key className="w-full text-sm" onClick={() => leaveVEs(card)}>Done with VEs</Key>
             : <Key className="w-full text-sm" on={card.noVE} onClick={() => answer({ noVE: true, ves: [] })}>No VE yet</Key>}
         </>
       );
     }
-  } else {
-    const toggle = (key, on) => {
-      patchIn(key, { on });
-      // Turning ROM off means she is no longer PPROM; the onset is asked again.
-      if (key === "rom" && !on && card.onset === "PPROM") patch({ onset: null });
-      // ROM opens its time pad at once; oxytocin waits for the dose, so the
-      // dose buttons and the time keypad are never on screen together.
-      setTimeFor(on && key === "rom" ? key : null);
-    };
-    const timeLine = (key, label, required) => {
-      const hhmm = card[key].hhmm;
-      if (timeFor === key) {
-        return <TimeEntry label={`${label}.`} now={now} onTime={t => { patchIn(key, { hhmm: t }); setTimeFor(null); }} />;
-      }
-      return (
-        <button type="button" onClick={() => setTimeFor(key)}
-          className={`w-full min-h-10 px-3 rounded-lg border text-left text-sm ${!hhmm && required ? "border-red-300 dark:border-red-900 text-red-700 dark:text-red-400" : "border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300"}`}>
-          <b>{label}:</b> {hhmm ? hmText(hhmm, now) : required ? "needed, tap to type" : "not known, tap to type"}
-        </button>
-      );
-    };
-    const flagOn = f => card.flags.includes(f);
-    question = (
-      <>
-        {head("Anything else?", false, <span className={TYPE_META}>Optional</span>)}
-        {card.ves.length > 0 && (
-          <Key className="w-full text-sm" onClick={() => goTo("ve")}>+ Add another VE ({card.ves.length} so far)</Key>
-        )}
-        <div className="grid grid-cols-3 gap-2">
-          <Key className="text-sm" on={card.rom.on} onClick={() => toggle("rom", !card.rom.on)}>ROM</Key>
-          <Key className="text-sm" on={card.oxy.on} onClick={() => toggle("oxy", !card.oxy.on)}>Synto</Key>
-          <Key className="text-sm" on={card.epidural} onClick={() => patch({ epidural: !card.epidural })}>Epidural</Key>
-          {QUICK_FLAGS.map(([f, l]) => (
-            <Key key={f} className="text-sm" on={flagOn(f)} onClick={() => patch({ flags: flagOn(f) ? card.flags.filter(x => x !== f) : [...card.flags, f] })}>{l}</Key>
-          ))}
-        </div>
-        {card.iol.on && (
-          <div className="space-y-2 rounded-xl border border-gray-200 dark:border-gray-800 p-2.5">
-            <Label tight hint="optional">Induction method</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {IND_METHODS.map(m => <Chip key={m} small on={card.iol.method === m} onClick={() => patchIn("iol", { method: card.iol.method === m ? null : m })}>{m}</Chip>)}
-            </div>
-            {timeLine("iol", "Induction started", false)}
-          </div>
-        )}
-        {card.rom.on && (
-          <div className="space-y-2 rounded-xl border border-gray-200 dark:border-gray-800 p-2.5">
-            <div className="flex flex-wrap gap-1.5">
-              {["SROM", "AROM"].map(t => <Chip key={t} small on={card.rom.type === t} onClick={() => patchIn("rom", { type: t })}>{t}</Chip>)}
-            </div>
-            <Label tight>Liquor</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {LIQUORS.map(l => <Chip key={l} small on={card.rom.liquor === l} onClick={() => patchIn("rom", { liquor: l })}>{LIQUOR_SHORT[l]}</Chip>)}
-            </div>
-            {timeLine("rom", `${card.rom.type} at`, true)}
-          </div>
-        )}
-        {card.oxy.on && (
-          <div className="space-y-2 rounded-xl border border-gray-200 dark:border-gray-800 p-2.5">
-            <Label tight hint="mU/min, as handed over">Oxytocin dose now</Label>
-            {timeFor !== "oxy" && <div className="grid grid-cols-10 gap-1">
-              {Array.from({ length: oxyMax }, (_, i) => i + 1).map(n => (
-                <Chip key={n} small className="!px-0" aria-label={`${n} mU/min`} on={card.oxy.dose === n}
-                  onClick={() => { patchIn("oxy", { dose: n }); if (!card.oxy.hhmm) setTimeFor("oxy"); }}>{n}</Chip>
-              ))}
-            </div>}
-            {timeFor === "oxy" && <p className="text-sm font-semibold text-gray-900 dark:text-white">{card.oxy.dose} mU/min</p>}
-            {timeLine("oxy", "Oxytocin started", true)}
-          </div>
-        )}
-        <RiskPicker line values={card.flags} onChange={flags => patch({ flags })} backLabel="Admit" />
-      </>
-    );
   }
 
   // ── Summary chips: what has been entered; tap one to go back to it ────
   const latest = cardVEs(card, now).at(-1);
   const chipText = {
     bed: card.bed ? `Bed ${card.bed}` : null,
-    parity: card.parity ? parityShort(card.parity) : null,
+    parity: !card.parity ? null : (() => {
+      const h = (card.prevBirths ?? []).filter(Boolean).map(b => BIRTH_SHORT[b] ?? b).join(", ");
+      return h ? `${parityShort(card.parity)} (${h})` : parityShort(card.parity);
+    })(),
     gest: cardGestation(card),
     stage: !card.stage ? null : card.stage === PUSHING && card.pushHHMM ? `Pushing ${hmText(card.pushHHMM, now)}` : STAGE_BTN[card.stage],
-    onset: cardOnset(card) ? ONSET_BTN[cardOnset(card)] : null,
+    onset: !cardOnset(card) ? null : cardOnset(card) === "Induced"
+      ? `${ONSET_BTN.Induced}${card.iol.method ? ` ${card.iol.method}` : ""}`
+      : cardOnset(card) === "PPROM" && card.rom.hhmm
+        ? `PPROM ${hmText(card.rom.hhmm, now)}`
+        : cardOnset(card) === "Spontaneous" && card.spontHHMM
+          ? `Spont ${hmText(card.spontHHMM, now)}`
+          : ONSET_BTN[cardOnset(card)],
     ve: card.noVE ? "No VE yet" : latest ? `${latest.dil} cm ${clock(latest.iso, now)}${card.ves.length > 1 ? ` (+${card.ves.length - 1})` : ""}` : null,
-    extras: [card.rom.on && card.rom.type, card.oxy.on && "Synto", card.epidural && "Epidural", ...card.flags].filter(Boolean).join(" · ") || null,
+    synto: syntoReady(card)
+      ? `${card.oxy.on ? `Synto ${card.oxy.dose}` : "No synto"}${card.contractions != null ? ` · ${card.contractions}/10` : ""}`
+      : null,
   };
 
   return (
     <Sheet open onClose={close} title={editingId ? `Correcting bed ${editingBed}` : iolEntry ? `Admit ${iolEntry.initials} from IOL queue` : "Admit"}
       sub={iolEntry ? "Pre-filled from the queue" : `${added.length} added · tap a chip to go back`}
+      overlay={riskBrowse.page ? (
+        <RisksPage backLabel="Admit" values={card.flags} onChange={flags => patch({ flags })}
+          onClose={riskBrowse.close} closing={riskBrowse.closing} onClosed={riskBrowse.closed} />
+      ) : null}
       footer={confirmClose ? (
         <div className="space-y-2">
           <p className={`${TYPE_META} text-center`}>{confirmClose === "busy" ? `Save or discard bed ${card.bed} first.` : `Bed ${card.bed} is not saved yet.`}</p>
+          {blocker && <p className="text-sm font-semibold text-center text-red-600 dark:text-red-400">{blocker}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => { reset(); if (confirmClose !== "busy") onClose(); }} className={`${BTN} ${BTN_SECONDARY}`}>Discard bed {card.bed}</button>
-            <button type="button" disabled={!!blocker} onClick={() => { save(); if (confirmClose !== "busy") onClose(); }} className={`${BTN} ${BTN_PRIMARY}`}>Save bed {card.bed}</button>
+            <button type="button" disabled={!!blocker} onClick={() => { save(); if (confirmClose !== "busy") onClose(); }} className={`${BTN} ${BTN_PRIMARY}`}>{blocker ? "Cannot save yet" : `Save bed ${card.bed}`}</button>
           </div>
         </div>
       ) : (
@@ -412,6 +565,24 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
         })}
       </div>
       <div className="space-y-3">{question}</div>
+      {showRomTimePad && (
+        <div className="rounded-xl border border-gray-200 dark:border-gray-800 p-2.5 space-y-2">
+          <TimeEntry label="Time membranes ruptured." allowNow now={now}
+            onTime={hhmm => { patchIn("rom", { hhmm }); setTimeFor(null); }} />
+          <button type="button" onClick={() => setTimeFor(null)} className="text-sm font-semibold text-gray-500 underline underline-offset-4">Cancel</button>
+        </div>
+      )}
+      {!confirmClose && (
+        <div className="rounded-xl border border-claude-200 dark:border-claude-900 bg-claude-50/80 dark:bg-claude-950/30 px-2.5 py-2">
+          {card.bed ? (
+            <RiskQuickAdd compact values={card.flags} onChange={flags => patch({ flags })} backLabel="Admit"
+              onBrowse={() => riskBrowse.open("risks")} flash={phraseFlash}
+              admit={{ epidural: card.epidural, rom: card.rom, onCommand: applyAdmitCmd, onPhrase: applyAdmitPhrase }} />
+          ) : (
+            <p className={`${TYPE_META} text-center py-1`}>Pick a bed first, then type a full handover line here and press Enter.</p>
+          )}
+        </div>
+      )}
       {added.length > 0 && (
         <div className="space-y-1.5 pt-2">
           <Label tight hint="tap to correct">Added</Label>

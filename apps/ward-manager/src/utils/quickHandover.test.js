@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest"
-import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, onsetPatch, typeTimeDigit, vesGoDown } from "./quickHandover.js"
+import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, typeTimeDigit, vesGoDown, withInferredStage } from "./quickHandover.js"
 import { computeAlerts } from "./wardAlerts.js"
 
 const NOW = new Date(2024, 5, 1, 14, 0).getTime() // 14:00 local
 const at = (h, m, dayBack = 0) => new Date(2024, 5, 1 - dayBack, h, m).toISOString()
 const card = p => ({ ...emptyCard(), bed: "4", ...p })
-const full = p => card({ parity: "Para 1", gestDigits: "403", stage: "Active first stage", onset: "Spontaneous", ves: [{ dil: 6, hhmm: "1200" }], ...p })
+const full = p => card({ parity: "Para 1", prevBirths: ["SVD"], gestDigits: "403", stage: "Active first stage", onset: "Spontaneous", ves: [{ dil: 6, hhmm: "1200" }], ...p })
 
 describe("quick handover times", () => {
   it("reads 1345 as 13:45 today, and a later time as yesterday", () => {
@@ -57,8 +57,12 @@ describe("quick handover card", () => {
     const c = bedFromCard(full({ ves: [], noVE: true, rom: { on: true, type: "AROM", liquor: "Clear", hhmm: "1000" } }), NOW)
     expect(c.armTime).toBe(at(10, 0))
   })
+  it("stores contractions on the latest VE from the synto step", () => {
+    const b = bedFromCard(full({ contractions: 3, ves: [{ dil: 5, hhmm: "1100" }] }), NOW)
+    expect(b.ves.at(-1).contractions).toBe(3)
+  })
   it("oxytocin keeps its start for the hours on oxytocin, and the dose as handed over", () => {
-    const b = bedFromCard(full({ oxy: { on: true, dose: 8, hhmm: "0900" } }), NOW)
+    const b = bedFromCard(full({ oxy: { on: true, dose: 8, hhmm: "0900" }, contractions: 4 }), NOW)
     expect(b.oxytocinLog).toHaveLength(1)
     expect(b.oxytocinLog[0]).toMatchObject({ startTime: at(9, 0), dose: 8, lastIncrementTime: new Date(NOW).toISOString() })
   })
@@ -69,6 +73,22 @@ describe("quick handover card", () => {
   })
   it("flags a later VE with less dilation", () => {
     expect(vesGoDown(full({ ves: [{ dil: 6, hhmm: "0800" }, { dil: 4, hhmm: "1200" }] }), NOW)).toBe(true)
+  })
+})
+
+describe("stage from VEs", () => {
+  it("infers latent, active and passive from the latest dilation", () => {
+    expect(inferStageFromVEs(full({ ves: [{ dil: 2, hhmm: "1000" }] }), NOW)).toBe("Latent")
+    expect(inferStageFromVEs(full({ ves: [{ dil: 5, hhmm: "1000" }] }), NOW)).toBe("Active first stage")
+    expect(inferStageFromVEs(full({ ves: [{ dil: 10, hhmm: "1000" }] }), NOW)).toBe("Passive second stage")
+    expect(inferStageFromVEs(full({ noVE: true, ves: [] }), NOW)).toBeNull()
+  })
+  it("sets stage on the card when missing", () => {
+    expect(withInferredStage(full({ stage: null, ves: [{ dil: 6, hhmm: "1200" }] }), NOW).stage).toBe("Active first stage")
+    expect(withInferredStage(full({ stage: "Latent", ves: [{ dil: 6, hhmm: "1200" }] }), NOW).stage).toBe("Latent")
+  })
+  it("bedFromCard uses inference when stage was skipped", () => {
+    expect(bedFromCard(full({ stage: null, ves: [{ dil: 5, hhmm: "1100" }] }), NOW).labourStage).toBe("Active first stage")
   })
 })
 

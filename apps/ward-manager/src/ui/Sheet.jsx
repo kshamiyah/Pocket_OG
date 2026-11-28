@@ -5,7 +5,7 @@ import { IconX } from "./icons";
  * Bottom sheet in Handover's style. Rendered only while open so closed sheets
  * leave nothing in the page.
  */
-export default function Sheet({ open, onClose, title, sub, children, footer, label, dense = false, action = null }) {
+export default function Sheet({ open, onClose, title, sub, children, footer, label, dense = false, action = null, overlay = null }) {
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -43,6 +43,7 @@ export default function Sheet({ open, onClose, title, sub, children, footer, lab
             {footer}
           </div>
         )}
+        {overlay}
       </div>
     </div>
   );

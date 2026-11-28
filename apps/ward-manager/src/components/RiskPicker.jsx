@@ -5,6 +5,7 @@ import { Label } from "../ui/atoms";
 import { CARD, INPUT, TYPE_META, TYPE_OVERLINE } from "../ui/styles";
 import { IconChevron, IconPlus, IconTick, IconX } from "../ui/icons";
 import { RISK_FLAGS, RISK_GROUPS, riskShort } from "../utils/bedModel";
+import { canAddCustomRisk, searchRiskFlags } from "../utils/riskSearch";
 
 // What a ticked risk does, shown beside each option so it is clear which
 // ones change alerts and which are only recorded.
@@ -12,22 +13,6 @@ const EFFECT_TAG = {
   alert: { text: "alert", cls: "bg-claude-50 dark:bg-claude-950/40 text-claude-800 dark:text-claude-300" },
   CTG: { text: "CTG", cls: "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300" },
   handover: { text: "handover", cls: "bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400" },
-};
-
-// Extra words people type when searching, beyond each risk's label and short form.
-const KEYWORDS = {
-  "Infection suspected": "chorio chorioamnionitis sepsis pyrexia fever",
-  "Previous LSCS": "caesarean cs lscs vbac section",
-  "Hypertensive": "htn hypertension bp",
-  "Pre-eclampsia": "pet pre-eclampsia",
-  "Eclampsia": "eclampsia fit seizure convulsion",
-  "Liquor volume": "poly polyhydramnios oligo anhydramnios",
-  "APH": "aph bleed bleeding haemorrhage",
-  "Previous OASI": "tear oasi 3rd 4th",
-  "Previous shoulder dystocia": "sd dystocia",
-  "Reduced fetal movements": "rfm movements",
-  "FGR": "fgr sga growth iugr",
-  "Non-cephalic": "breech transverse oblique",
 };
 
 function Row({ label, effect, on, onToggle }) {
@@ -45,17 +30,18 @@ function Row({ label, effect, on, onToggle }) {
 }
 
 /** Risks page, pushed in over the Admit card or Edit sheet like a tab. */
-function RisksPage({ values, onChange, onClose, closing, onClosed, backLabel }) {
+export function RisksPage({ values, onChange, onClose, closing, onClosed, backLabel }) {
   const [q, setQ] = useState("");
   const toggle = v => onChange(values.includes(v) ? values.filter(x => x !== v) : [...values, v]);
   const custom = values.filter(v => !RISK_FLAGS.includes(v));
   const needle = q.trim().toLowerCase();
+  const matchSet = useMemo(() => new Set(searchRiskFlags(q, []).map(i => i.value)), [q]);
   const groups = useMemo(() => RISK_GROUPS.map(g => ({
     ...g,
-    items: g.items.filter(i => !needle || `${i.value} ${i.label} ${i.short} ${KEYWORDS[i.value] ?? ""}`.toLowerCase().includes(needle)),
-  })).filter(g => g.items.length), [needle]);
+    items: g.items.filter(i => !needle || matchSet.has(i.value)),
+  })).filter(g => g.items.length), [needle, matchSet]);
   const typed = q.trim();
-  const canAdd = typed && !values.includes(typed) && !RISK_FLAGS.some(v => v.toLowerCase() === typed.toLowerCase());
+  const canAdd = canAddCustomRisk(q, values);
   const addTyped = () => { if (canAdd) onChange([...values, typed]); setQ(""); };
 
   return (
