@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createServer } from "../src/server.js";
+import { createServer, SERVER_INSTRUCTIONS } from "../src/server.js";
 import { renderBlock, renderSection, blockDisplayStrings } from "../src/render.js";
 import {
   FOOTER, buildSearchExcerpt, listGuidelines, readGuideline, searchContent, listDivergences,
@@ -73,6 +73,37 @@ describe("content renderer", () => {
 });
 
 describe("MCP tools", () => {
+  it("instructs Claude to label outside content and returns the shared footer exactly once", async () => {
+    const rule = "Keep Pocket O&G content separate from everything else. Anything that did not come from a Pocket O&G tool result (web search, other connectors, other documents or your own knowledge) must be labelled 'Not from Pocket O&G' and name its source, or say 'general knowledge, no source checked'. Never present it as Pocket O&G content or cite Pocket O&G for it. If Pocket O&G does not cover something the user asked, say so plainly before adding anything else. End the answer with two source lists: 'From Pocket O&G' and 'Not from Pocket O&G' (omit the second if empty).";
+    expect(SERVER_INSTRUCTIONS).toContain(rule);
+
+    const cases = [
+      ["read_guideline", { code: "NG126" }],
+      ["search", { query: "hcg ectopic", limit: 5 }],
+      ["get_divergences", {}],
+      ["list_flowcharts", {}],
+      ["get_flowchart", { id: "GTG50_CORD" }],
+      ["list_drugs", {}],
+      ["get_drug", { id_or_name: "carboprost" }],
+      ["list_consent", {}],
+      ["get_consent", { id: "CS" }],
+      ["list_calculators", {}],
+      ["run_calculator", { id: "PUQE", inputs: { nausea: 2, vomiting: 2, retching: 2 } }],
+      ["get_pearls", {}],
+      ["list_quickref", {}],
+      ["get_quickref", { id: content.QUICKREF_SECTIONS[0].id }],
+    ];
+    for (const [name, args] of cases) {
+      const result = await call(name, args);
+      expect(result.isError, name).not.toBe(true);
+      const text = output(result);
+      expect(text, name).toContain(FOOTER);
+      expect(text.split(FOOTER).length - 1, name).toBe(1);
+      expect(text.endsWith(FOOTER), name).toBe(true);
+    }
+    expect(output(await call("list_guidelines", {}))).not.toContain(FOOTER);
+  });
+
   it("lists guidelines and supports issuer filtering through an SDK client", async () => {
     const all = await call("list_guidelines", {});
     const rcoG = await call("list_guidelines", { issuer: "rCoG" });

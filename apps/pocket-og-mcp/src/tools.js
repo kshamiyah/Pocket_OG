@@ -5,9 +5,10 @@ import {
 import { blockDisplayStrings, renderSection } from "./render.js";
 import { listFlowcharts, getFlowchart, listDrugs, getDrug, listConsent, getConsent } from "./stage2.js";
 import { renderOutputText, renderStructuredUrls } from "./output.js";
+import { FOOTER } from "./footer.js";
 import { listCalculators, runCalculator, getPearls, listQuickref, getQuickref, syntheticStage3Index } from "./stage3.js";
 
-export const FOOTER = "Decision aid only; clinical responsibility remains with the treating clinician. Check the full guideline and local protocol.";
+export { FOOTER };
 export const FULL_GUIDE_LIMIT = 18000;
 const sectionsByCode = new Map();
 for (const entry of SEARCH_INDEX) {

@@ -2,9 +2,9 @@ import { z } from "zod";
 import * as content from "../generated/content.mjs";
 import { renderSection } from "./render.js";
 import { renderOutputText, renderUrl } from "./output.js";
+import { FOOTER } from "./footer.js";
 
 export const DECISION_AID = "Decision aid only; clinical responsibility remains with the treating clinician.";
-const FOOTER = `${DECISION_AID} Check the full guideline and local protocol.`;
 const result = (text, structuredContent) => ({ content: [{ type: "text", text: renderOutputText(text) }], structuredContent });
 const error = text => ({ isError: true, content: [{ type: "text", text }] });
 const finite = z.number().finite();
