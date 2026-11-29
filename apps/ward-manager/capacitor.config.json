@@ -1,5 +1,10 @@
 {
   "appId": "com.drshamiyah.pocketsuite",
   "appName": "PocketSuite",
-  "webDir": "dist"
+  "webDir": "dist",
+  "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": ["badge", "sound", "banner", "list"]
+    }
+  }
 }

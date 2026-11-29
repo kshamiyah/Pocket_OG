@@ -25,6 +25,8 @@ import { ACTION_ALERTS, STILL_HERE, addVE, declineAlert, doctorLabel, editVE as 
 import { triageWard, wardSummary } from "../utils/triage";
 import { recoverBedIfPhraseMistake } from "../utils/admitPhraseParse";
 import { clock } from "../utils/time";
+import { loadNotifyPref, saveNotifyPref } from "../utils/localNotify";
+import { notificationsSupported, notifyStatus, onNotificationTap, requestNotifyPermission, syncNotifications } from "../utils/notifyRuntime";
 
 // Test-only clock control; the live build drops this import entirely.
 const SimBar = import.meta.env.VITE_SIM === "1" ? lazy(() => import("../sim/SimBar")) : null;
@@ -83,8 +85,10 @@ export default function WardPage({ shift, onEndShift }) {
   const [dark, setDark] = useState(() => isDarkResolved());
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [confirmClear, setConfirmClear] = useState(null);
+  const [notifyOn, setNotifyOn] = useState(() => loadNotifyPref().enabled);
   const toastTimer = useRef(null);
   const flashTimer = useRef(null);
+  const notifyAsked = useRef(loadNotifyPref().asked);
 
   useEffect(() => { save(STORAGE_KEY, beds); }, [beds]);
   useEffect(() => { save(IOL_STORAGE_KEY, iolQueue); }, [iolQueue]);
@@ -129,6 +133,33 @@ export default function WardPage({ shift, onEndShift }) {
   const rows = useMemo(() => triageWard(beds, now), [beds, now, unitVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const summary = useMemo(() => wardSummary(rows), [rows]);
   const triage = useMemo(() => Object.fromEntries(rows.map(r => [r.bed.id, r.t])), [rows]);
+
+  const setNotifyPref = enabled => {
+    setNotifyOn(enabled);
+    saveNotifyPref({ enabled, asked: notifyAsked.current });
+  };
+
+  useEffect(() => onNotificationTap(bedId => {
+    setRecordId(null);
+    setRound(null);
+    setSheet({ type: "bed", bedId });
+  }), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const live = Object.values(beds).some(b => !b.delivery);
+      if (notifyOn && live && notificationsSupported() && !notifyAsked.current) {
+        notifyAsked.current = true;
+        const granted = await requestNotifyPermission();
+        saveNotifyPref({ enabled: granted, asked: true });
+        if (!granted) { setNotifyOn(false); return; }
+        setNotifyOn(true);
+      }
+      if (!cancelled) await syncNotifications(rows, now, notifyOn);
+    }, 400);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [rows, now, notifyOn, beds]);
 
   // ── Changes, each with a toast and a few seconds of undo ──────────────
   const showToast = useCallback((message, snapshot) => {
@@ -386,6 +417,24 @@ export default function WardPage({ shift, onEndShift }) {
       )}
       {sheet?.type === "menu" && (
         <Sheet open onClose={closeSheet} title="Shift" sub={shift ? `${doctorLabel(shift.doctorName)} · until ${clock(shift.shiftEnd)}` : undefined}>
+          <div>
+            <Label hint={notificationsSupported() ? "this phone" : "iOS app only"}>Reminders</Label>
+            <ChipRow small value={notifyOn ? "on" : "off"} onChange={async v => {
+              if (v === "on") {
+                if (!notificationsSupported()) { showToast("Reminders need the iOS app"); return; }
+                const st = await notifyStatus();
+                const granted = st.granted || await requestNotifyPermission();
+                notifyAsked.current = true;
+                setNotifyPref(granted);
+                if (!granted) showToast("Allow notifications in iOS Settings for PocketSuite");
+                else showToast("Reminders on");
+              } else {
+                setNotifyPref(false);
+                syncNotifications(rows, now, false);
+              }
+            }} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} />
+            <p className={`${TYPE_META} mt-1.5`}>When on, this phone reminds you when a VE, CTG review or similar is next due. Decision aid only.</p>
+          </div>
           <div>
             <Label>Appearance</Label>
             <ChipRow small value={themePref} onChange={p => { setThemePrefState(p); setDark(setThemePref(p)); }}
