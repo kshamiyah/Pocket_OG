@@ -1,6 +1,60 @@
 {
-  "updated": "2026-09-27",
+  "updated": "2026-11-29",
   "items": [
+    {
+      "id": "2026-11-rcog-cord-clamping-baby-led",
+      "date": "2026-11-20",
+      "kind": "guideline",
+      "source": "RCOG",
+      "weight": "practice",
+      "title": "Cord clamping: let the baby, not the clock, guide timing",
+      "why": "Cord clamping should be guided by the baby's breathing, heart rate and response to stimulation rather than a fixed interval. In the third stage, give uterotonics with the cord intact when appropriate and document why early clamping was unavoidable; the in-app cord guide reflects older evidence.",
+      "url": "https://www.rcog.org.uk/news/blog-five-key-takeaways-from-our-new-scientific-impact-paper-on-care-of-the-newborn-and-cord/",
+      "link": {
+        "type": "flowchart",
+        "id": "GTG50_CORD"
+      }
+    },
+    {
+      "id": "2026-11-nice-retifanlimab-advanced-anal-cancer",
+      "date": "2026-11-12",
+      "kind": "guideline",
+      "source": "NICE",
+      "weight": "aware",
+      "title": "Advanced anal cancer: retifanlimab added to platinum chemotherapy",
+      "why": "NICE now recommends retifanlimab alongside platinum chemotherapy for some advanced anal cancers. In gynae-oncology and colorectal referrals, recognise this treatment pathway and involve the relevant cancer team rather than assuming chemotherapy alone is the only option.",
+      "url": "https://www.nice.org.uk/news/articles/hundreds-of-people-set-to-benefit-after-nice-gives-green-light-to-life-extending-advanced-anal-cancer-treatment"
+    },
+    {
+      "id": "2026-11-rcog-maternity-survey-concerns-not-heard",
+      "date": "2026-11-26",
+      "kind": "report",
+      "source": "RCOG",
+      "weight": "aware",
+      "title": "Maternity experience: 17% said concerns were not taken seriously in labour",
+      "why": "The latest maternity survey found persistent problems with listening, fair treatment and multidisciplinary working despite some improvement in antenatal communication. On labour ward and at handover, actively invite concerns, document escalation and make sure the team responds visibly and respectfully.",
+      "url": "https://www.rcog.org.uk/news/rcog-responds-to-the-latest-cqc-national-maternity-survey-1/"
+    },
+    {
+      "id": "2026-11-rcog-og-trainee-burnout-workload",
+      "date": "2026-11-13",
+      "kind": "report",
+      "source": "RCOG",
+      "weight": "aware",
+      "title": "O&G trainees report higher burnout risk, sleep deprivation and workload pressure",
+      "why": "GMC data show O&G trainees face heavier workload and wellbeing pressures than doctors across specialties. On busy shifts, use senior escalation early and treat fatigue, psychological safety and team support as patient-safety issues rather than personal resilience tests.",
+      "url": "https://www.rcog.org.uk/news/rcog-calls-for-urgent-investment-in-og-workforce-as-gmc-data-shows-trainees-face-higher-burnout-risk-and-heavier-workloads/"
+    },
+    {
+      "id": "2026-11-rcog-abortion-historical-convictions-pardons",
+      "date": "2026-11-16",
+      "kind": "report",
+      "source": "RCOG",
+      "weight": "aware",
+      "title": "Abortion law: historical convictions and investigations are expunged",
+      "why": "Historical abortion convictions and investigations in England and Wales are now removed from the relevant records. In abortion and early-pregnancy care, understand the legal context and offer non-judgemental support when patients disclose previous pregnancy-related investigations or convictions.",
+      "url": "https://www.rcog.org.uk/news/women-s-health-organisations-welcome-pardons-for-women-convicted-under-historical-abortion-laws/"
+    },
     {
       "id": "2026-09-rcog-robotic-gynae-cancer-surgery",
       "date": "2026-09-16",
