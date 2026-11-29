@@ -35,6 +35,12 @@ export const IconBell = ({ className = "w-5 h-5" }) => (
 export const IconRound = ({ className = "w-5 h-5" }) => (
   <svg viewBox="0 0 24 24" strokeWidth={2} className={className} {...base}><path d="M4 12a8 8 0 1 0 2.3-5.7" /><path d="M4 4v4h4" /></svg>
 );
+export const IconTask = ({ className = "w-5 h-5" }) => (
+  <svg viewBox="0 0 24 24" strokeWidth={2} className={className} {...base}>
+    <rect x="5" y="4" width="14" height="16" rx="2" />
+    <path d="M9 9h6M9 13h6M9 17h4" />
+  </svg>
+);
 export const IconInfo = ({ className = "w-4 h-4" }) => (
   <svg viewBox="0 0 24 24" strokeWidth={2} className={className} {...base}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
 );

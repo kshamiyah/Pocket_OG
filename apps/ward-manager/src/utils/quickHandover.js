@@ -2,8 +2,8 @@
 // spoken (bed, parity, gestation, onset, stage, VEs, extras). Anything not heard can
 // be left for later; the board then shows "Add details" until it is filled in.
 
-import { gestFromDigits, newId, prevBirthsNeeded, prevBirthsReady } from "./bedModel";
-import { HOUR, resolveWhen } from "./time";
+import { BIRTH_SHORT, gestFromDigits, newId, parityShort, prevBirthsNeeded, prevBirthsReady } from "./bedModel";
+import { clock, HOUR, resolveWhen } from "./time";
 
 export const PUSHING = "Active second stage";
 
@@ -142,6 +142,55 @@ export const cardGestation = c => {
   const g = gestFromDigits(c.gestDigits);
   return c.gestDigits.length === 3 && g.valid ? `${g.w}+${g.d}` : null;
 };
+
+const CHIP_STAGE = { "Latent": "Latent", "Active first stage": "Active", "Passive second stage": "Passive 2nd", "Active second stage": "Pushing" };
+const CHIP_ONSET = { Spontaneous: "Spont", Induced: "IOL", PPROM: "PPROM" };
+
+/**
+ * Labels for the admit wizard pills. Partial answers show as soon as they are
+ * tapped, so "No synto" appears on the Synto step instead of the generic name.
+ */
+export function chipLabels(card, now, { step, veDil } = {}) {
+  const latest = cardVEs(card, now).at(-1);
+  const onset = cardOnset(card);
+  const gest = cardGestation(card) ?? (card.gestDigits
+    ? (card.gestDigits.length >= 2 ? `${card.gestDigits.slice(0, 2)}+${card.gestDigits[2] ?? ""}` : card.gestDigits)
+    : null);
+  const syntoTouched = step === "synto" || card.oxy.on || card.oxy.dose || card.oxy.hhmm || card.contractions != null;
+  let ve = card.noVE ? "No VE yet" : latest
+    ? `${latest.dil} cm ${clock(latest.iso, now)}${card.ves.length > 1 ? ` (+${card.ves.length - 1})` : ""}`
+    : null;
+  if (!ve && veDil != null) ve = `${veDil} cm`;
+  return {
+    bed: card.bed ? `Bed ${card.bed}` : null,
+    parity: !card.parity ? null : (() => {
+      const h = (card.prevBirths ?? []).filter(Boolean).map(b => BIRTH_SHORT[b] ?? b).join(", ");
+      return h ? `${parityShort(card.parity)} (${h})` : parityShort(card.parity);
+    })(),
+    gest,
+    stage: !card.stage ? null : card.stage === PUSHING && card.pushHHMM
+      ? `Pushing ${clock(hhmmToISO(card.pushHHMM, now), now)}`
+      : CHIP_STAGE[card.stage],
+    onset: !onset ? null : onset === "Induced"
+      ? `${CHIP_ONSET.Induced}${card.iol.method ? ` ${card.iol.method}` : ""}`
+      : onset === "PPROM" && card.rom.hhmm
+        ? `PPROM ${clock(hhmmToISO(card.rom.hhmm, now, card.rom.daysAgo ?? null), now)}`
+        : onset === "Spontaneous" && card.spontHHMM
+          ? `Spont ${clock(hhmmToISO(card.spontHHMM, now), now)}`
+          : CHIP_ONSET[onset],
+    ve,
+    synto: syntoTouched
+      ? `${card.oxy.on ? (card.oxy.dose ? `Synto ${card.oxy.dose}` : "Synto") : "No synto"}${card.contractions != null ? ` · ${card.contractions}/10` : ""}`
+      : null,
+    extras: (() => {
+      const bits = [];
+      if (card.flags?.length) bits.push(`${card.flags.length} risk${card.flags.length === 1 ? "" : "s"}`);
+      if (card.epidural) bits.push("Epidural");
+      if (card.rom?.on) bits.push(card.rom.type === "AROM" ? "AROM" : "SROM");
+      return bits.length ? bits.join(", ") : null;
+    })(),
+  };
+}
 
 /** VEs as entered, oldest first, with real times. */
 export function cardVEs(c, now = Date.now()) {

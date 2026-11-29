@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Board from "./Board";
 import DueSheet from "./DueSheet";
+import TaskSheet from "./TaskSheet";
 import BedSheet from "./BedSheet";
 import BedRecord from "./BedRecord";
 import VESheet from "./VESheet";
@@ -21,7 +22,7 @@ import { RulesContext } from "../ui/rulesContext";
 import UndoToast from "../ui/UndoToast";
 import { ChipRow, Label } from "../ui/atoms";
 import { BTN, BTN_DANGER, BTN_SECONDARY, TYPE_META } from "../ui/styles";
-import { ACTION_ALERTS, STILL_HERE, addVE, declineAlert, doctorLabel, editVE as applyEditVE, fixAlert, fixLabel, setStage, STAGE_SHORT, ignoreAlert, unignoreAlert } from "../utils/bedModel";
+import { ACTION_ALERTS, STILL_HERE, addBedTask, addVE, declineAlert, doctorLabel, editVE as applyEditVE, fixAlert, fixLabel, setStage, STAGE_SHORT, ignoreAlert, unignoreAlert } from "../utils/bedModel";
 import { triageWard, wardSummary } from "../utils/triage";
 import { recoverBedIfPhraseMistake } from "../utils/admitPhraseParse";
 import { clock } from "../utils/time";
@@ -335,6 +336,7 @@ export default function WardPage({ shift, onEndShift }) {
         iolQueue={iolQueue} tab={tab} onTab={setTab}
         onOpenBed={id => setSheet({ type: "bed", bedId: id })}
         onAdmit={() => setSheet({ type: "quick" })}
+        onTask={() => setSheet({ type: "task" })}
         onRound={startRound}
         onHandover={() => setSheet({ type: "handover" })}
         onDue={() => setSheet({ type: "due" })}
@@ -407,6 +409,14 @@ export default function WardPage({ shift, onEndShift }) {
       {sheet?.type === "handover" && <HandoverSheet beds={beds} shift={shift} now={now} removed={removed} iolQueue={iolQueue} onClose={closeSheet} />}
       {sheet?.type === "due" && (
         <DueSheet rows={rows} now={now} onClose={closeSheet} onOpenBed={id => setSheet({ type: "bed", bedId: id })} />
+      )}
+      {sheet?.type === "task" && (
+        <TaskSheet rows={rows} onClose={closeSheet} onAdd={(bedId, text) => {
+          const bed = beds[bedId];
+          const added = addBedTask(bed, text);
+          if (!added) return;
+          updateBed(bedId, added.updates, `Task added: ${added.task.text} · Bed ${bed.bedNumber}`);
+        }} />
       )}
       {sheet?.type === "iol" && (
         <IOLEntrySheet entry={sheet.entry ?? null} onClose={closeSheet} onSave={entry => {

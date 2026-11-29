@@ -5,11 +5,11 @@ import { RisksPage } from "./RiskPicker";
 import { useSubPage } from "../ui/useSubPage";
 import { Chip, ChipRow, Label } from "../ui/atoms";
 import { BTN, BTN_PRIMARY, BTN_SECONDARY, TYPE_META } from "../ui/styles";
-import { BIRTH_MODES, BIRTH_SHORT, IND_METHODS, ONSETS, STAGES, parityShort, prevBirthsNeeded, prevBirthsReady } from "../utils/bedModel";
+import { BIRTH_MODES, IND_METHODS, ONSETS, STAGES, parityShort, prevBirthsNeeded, prevBirthsReady } from "../utils/bedModel";
 import { getUnitSettings } from "../data/unitSettings";
 import { clock } from "../utils/time";
 import {
-  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, dateTimeDigitsToISO, daysAgoOf, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeDateTimeDigit, typeTimeDigit, vesGoDown, withInferredStage,
+  PUSHING, QUICK_STEPS, bedFromCard, cardBlocker, cardFromIOLEntry, cardGestation, cardMissing, cardOnset, cardVEs, chipLabels, dateTimeDigitsToISO, daysAgoOf, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeDateTimeDigit, typeTimeDigit, vesGoDown, withInferredStage,
 } from "../utils/quickHandover";
 import { applyPhraseToCard, parseAdmitPhrase, phraseActionSummary, recoverBedIfPhraseMistake } from "../utils/admitPhraseParse";
 import { isAdmitPhraseText } from "../utils/riskSearch";
@@ -142,6 +142,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
   const [added, setAdded] = useState([]);       // [{ id, bed, card }] saved this handover
   const [confirmClose, setConfirmClose] = useState(false);
   const typed = useRef(null);
+  const chipScroll = useRef(null);
   const [phraseFlash, setPhraseFlash] = useState(null);
   const oxyMax = getUnitSettings().oxytocinMax;
   const riskBrowse = useSubPage();
@@ -277,6 +278,10 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
     const t = setTimeout(() => setPhraseFlash(null), 6000);
     return () => clearTimeout(t);
   }, [phraseFlash]);
+  useEffect(() => {
+    const el = chipScroll.current?.querySelector("[data-step-on='1']");
+    el?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [step]);
 
   // ── The current question ─────────────────────────────────────────────
   const head = (title, canSkip = true, right = null) => (
@@ -592,34 +597,7 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
   }
 
   // ── Summary chips: what has been entered; tap one to go back to it ────
-  const latest = cardVEs(card, now).at(-1);
-  const chipText = {
-    bed: card.bed ? `Bed ${card.bed}` : null,
-    parity: !card.parity ? null : (() => {
-      const h = (card.prevBirths ?? []).filter(Boolean).map(b => BIRTH_SHORT[b] ?? b).join(", ");
-      return h ? `${parityShort(card.parity)} (${h})` : parityShort(card.parity);
-    })(),
-    gest: cardGestation(card),
-    stage: !card.stage ? null : card.stage === PUSHING && card.pushHHMM ? `Pushing ${hmText(card.pushHHMM, now)}` : STAGE_BTN[card.stage],
-    onset: !cardOnset(card) ? null : cardOnset(card) === "Induced"
-      ? `${ONSET_BTN.Induced}${card.iol.method ? ` ${card.iol.method}` : ""}`
-      : cardOnset(card) === "PPROM" && card.rom.hhmm
-        ? `PPROM ${clock(hhmmToISO(card.rom.hhmm, now, card.rom.daysAgo ?? null), now)}`
-        : cardOnset(card) === "Spontaneous" && card.spontHHMM
-          ? `Spont ${hmText(card.spontHHMM, now)}`
-          : ONSET_BTN[cardOnset(card)],
-    ve: card.noVE ? "No VE yet" : latest ? `${latest.dil} cm ${clock(latest.iso, now)}${card.ves.length > 1 ? ` (+${card.ves.length - 1})` : ""}` : null,
-    synto: syntoReady(card)
-      ? `${card.oxy.on ? `Synto ${card.oxy.dose}` : "No synto"}${card.contractions != null ? ` · ${card.contractions}/10` : ""}`
-      : null,
-    extras: (() => {
-      const bits = [];
-      if (card.flags?.length) bits.push(`${card.flags.length} risk${card.flags.length === 1 ? "" : "s"}`);
-      if (card.epidural) bits.push("Epidural");
-      if (card.rom?.on) bits.push(card.rom.type === "AROM" ? "AROM" : "SROM");
-      return bits.length ? bits.join(", ") : null;
-    })(),
-  };
+  const chipText = chipLabels(card, now, { step, veDil });
 
   return (
     <Sheet dense open onClose={close} title={editingId ? `Correcting bed ${editingBed}` : iolEntry ? `Admit ${iolEntry.initials} from IOL queue` : "Admit"}
@@ -646,12 +624,12 @@ export default function QuickHandover({ beds, iolEntry = null, onSave, onClose, 
           </button>
         </div>
       )}>
-      <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain py-1.5 -mx-5 px-5 scrollbar-hide">
+      <div ref={chipScroll} className="flex gap-1.5 overflow-x-auto overscroll-x-contain py-1.5 -mx-5 px-5 scrollbar-hide">
         {QUICK_STEPS.map(s => {
           const v = chipText[s], later = card.skipped.includes(s) && !v;
           const on = step === s;
           return (
-            <button key={s} type="button" onClick={() => goTo(s)} disabled={s !== "bed" && !card.bed}
+            <button key={s} type="button" data-step-on={on ? "1" : undefined} onClick={() => goTo(s)} disabled={s !== "bed" && !card.bed}
               className={`shrink-0 min-h-9 px-3 rounded-full border text-xs font-semibold tabular-nums disabled:opacity-40 transition-colors ${on ? "border-claude-600 dark:border-claude-500 ring-2 ring-inset ring-claude-500" : ""} ${v
                 ? "bg-gray-100 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white max-w-[9.5rem] truncate"
                 : later ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200/60 dark:border-amber-900/60 text-amber-800 dark:text-amber-300"

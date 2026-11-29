@@ -7,7 +7,7 @@ import {
   CARD, CARD_DUE, CARD_URGENT, ICON_BTN, TYPE_DISPLAY, TYPE_META, TYPE_OVERLINE,
   BTN, BTN_PRIMARY, BTN_SECONDARY, CHIP_ON, TYPE_UI_SM, TYPE_CAPTION,
 } from "../ui/styles";
-import { IconBell, IconClipboard, IconMoon, IconMore, IconPlus, IconRound, IconSun } from "../ui/icons";
+import { IconBell, IconClipboard, IconMoon, IconMore, IconPlus, IconRound, IconSun, IconTask } from "../ui/icons";
 
 // Reviewed but still present: a muted red edge, so it reads as "being watched".
 const CARD_WATCH = "rounded-xl border bg-gray-50 dark:bg-gray-900/60 border-red-200 dark:border-red-950 border-dashed";
@@ -129,7 +129,7 @@ function Section({ title, count, tone = "ok", children }) {
 
 export default function Board({
   rows, summary, now, shift, dark, flashId, iolQueue, tab, onTab,
-  onOpenBed, onAdmit, onRound, onHandover, onDue, onToggleTheme, onMenu, iolView,
+  onOpenBed, onAdmit, onTask, onRound, onHandover, onDue, onToggleTheme, onMenu, iolView,
 }) {
   const [showDelivered, setShowDelivered] = useState(false);
   const urgent = rows.filter(r => r.t.tier === "urgent");
@@ -264,11 +264,14 @@ export default function Board({
       {tab === "board" && (
         <div className="fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-white via-white/95 to-white/0 dark:from-gray-950 dark:via-gray-950/95 dark:to-gray-950/0 pt-6"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
-          <div className="max-w-lg mx-auto px-5 grid grid-cols-2 gap-2">
-            <button type="button" onClick={onRound} disabled={summary.women + summary.delivered === 0} className={`${BTN} ${BTN_SECONDARY} min-h-[3.25rem] whitespace-nowrap`}>
-              <IconRound /> Board round
+          <div className="max-w-lg mx-auto px-5 grid grid-cols-3 gap-2">
+            <button type="button" onClick={onRound} disabled={summary.women + summary.delivered === 0} className={`${BTN} ${BTN_SECONDARY} min-h-[3.25rem] whitespace-nowrap !px-2`}>
+              <IconRound /> Round
             </button>
-            <button type="button" onClick={onAdmit} className={`${BTN} ${BTN_PRIMARY} min-h-[3.25rem] text-base`}>
+            <button type="button" onClick={onTask} disabled={rows.length === 0} className={`${BTN} ${BTN_SECONDARY} min-h-[3.25rem] whitespace-nowrap !px-2`}>
+              <IconTask /> Task
+            </button>
+            <button type="button" onClick={onAdmit} className={`${BTN} ${BTN_PRIMARY} min-h-[3.25rem] text-base !px-2`}>
               <IconPlus /> Admit
             </button>
           </div>

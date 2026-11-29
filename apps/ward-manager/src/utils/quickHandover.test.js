@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, dateTimeDigitsToISO, daysAgoOf, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeDateTimeDigit, typeTimeDigit, vesGoDown, withInferredStage } from "./quickHandover.js"
+import { bedFromCard, cardBlocker, cardFromIOLEntry, cardMissing, cardOnset, cardVEs, chipLabels, dateTimeDigitsToISO, daysAgoOf, emptyCard, hhmmToISO, inferStageFromVEs, onsetPatch, secondStageUnlockedCard, typeDateTimeDigit, typeTimeDigit, vesGoDown, withInferredStage } from "./quickHandover.js"
 import { computeAlerts } from "./wardAlerts.js"
 
 const NOW = new Date(2024, 5, 1, 14, 0).getTime() // 14:00 local
@@ -198,5 +198,26 @@ describe("pushing on the card", () => {
     const b = bedFromCard(full({ pushHHMM: "1335" }), NOW)
     expect(b.pushingStartTime).toBeNull()
     expect(b.passiveStartTime).toBeNull()
+  })
+})
+
+describe("admit wizard pills", () => {
+  it("shows No synto as soon as you are on the synto step", () => {
+    const labels = chipLabels(card({ oxy: { on: false, dose: null, hhmm: null } }), NOW, { step: "synto" })
+    expect(labels.synto).toBe("No synto")
+  })
+  it("keeps the generic Synto label until that step is opened", () => {
+    expect(chipLabels(card(), NOW, { step: "onset" }).synto).toBeNull()
+  })
+  it("shows the dose once picked, before contractions", () => {
+    const labels = chipLabels(card({ oxy: { on: true, dose: 8, hhmm: null } }), NOW, { step: "parity" })
+    expect(labels.synto).toBe("Synto 8")
+  })
+  it("shows gestation digits as they are typed", () => {
+    expect(chipLabels(card({ gestDigits: "39" }), NOW).gest).toBe("39+")
+    expect(chipLabels(card({ gestDigits: "394" }), NOW).gest).toBe("39+4")
+  })
+  it("shows a VE dilation before its time is typed", () => {
+    expect(chipLabels(card(), NOW, { veDil: 6 }).ve).toBe("6 cm")
   })
 })

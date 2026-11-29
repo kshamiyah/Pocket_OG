@@ -10,14 +10,13 @@ import { useSwipeBack } from "../ui/useSwipeBack";
 import { fmtAge, clock, resolveWhen, whenFromISO } from "../utils/time";
 import { getUnitSettings } from "../data/unitSettings";
 import {
-  ANALGESIA, DONE_LABEL, LIQUOR_SHORT, PERSISTENT_FLAGS, obsProblem, STAGES, STAGE_SHORT, currentOxytocin, isHypertensiveBed, newId, obsStatus, parityWithHistory, recordObs, sortedVEs, stageLabel, stampObs, stationLabel,
+  ANALGESIA, DONE_LABEL, LIQUOR_SHORT, PERSISTENT_FLAGS, TASK_QUICK, addBedTask, obsProblem, STAGES, STAGE_SHORT, currentOxytocin, isHypertensiveBed, obsStatus, parityWithHistory, recordObs, sortedVEs, stageLabel, stampObs, stationLabel,
 } from "../utils/bedModel";
 
 
 // Several alerts share one field (any intrapartum antibiotics), so list each field once.
 const DONE_FIELDS = [...new Set(Object.values(PERSISTENT_FLAGS).map(f => f.field))];
 
-const TASK_QUICK = ["Repeat FBC", "Group & Save", "Clotting screen", "Senior review", "Repeat CTG", "Antibiotics due", "Consent form", "IV access", "Urine dip"];
 
 /** "at 14:05 · Change time": lets a time be set to when it really happened. */
 function TimeEdit({ iso, label, onSave }) {
@@ -116,7 +115,9 @@ function TasksPanel({ bed, onUpdate }) {
   const add = raw => {
     const label = raw.trim();
     if (!label) return;
-    onUpdate({ tasks: [...tasks, { id: newId("task"), text: label, done: false, createdAt: new Date().toISOString() }] }, `Task added: ${label}`);
+    const added = addBedTask(bed, label);
+    if (!added) return;
+    onUpdate(added.updates, `Task added: ${label}`);
     setText("");
   };
   // Ticking a task off records when, for the handover timeline.

@@ -105,7 +105,7 @@ export default function ObsSheet({ bed, onSave, onClose }) {
       <WhenPicker tight label="Taken" value={when} onChange={setWhen} presets={[0, 15, 30, 60]} />
       <div>
         <Label tight>Schedule</Label>
-        <p className={TYPE_META}>Pulse hourly; BP, temperature and respiratory rate 4-hourly (BP hourly if hypertensive){isDiabetic(bed) ? "; glucose hourly" : ""}. NICE NG235 1.8.19, NG133 1.7.3{isDiabetic(bed) ? ", NG3 1.4.10" : ""}.</p>
+        <p className={TYPE_META}>Pulse hourly; BP, temperature and respiratory rate 4-hourly (BP hourly if hypertensive){isDiabetic(bed) ? "; glucose hourly. All normal marks the glucose check as done too" : ""}. NICE NG235 1.8.19, NG133 1.7.3{isDiabetic(bed) ? ", NG3 1.4.10" : ""}.</p>
       </div>
     </Sheet>
   );

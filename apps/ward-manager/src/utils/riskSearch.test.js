@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAddCustomRisk, pickBestRisk, searchRiskFlags } from "./riskSearch";
+import { canAddCustomRisk, isAdmitPhraseText, pickBestRisk, searchRiskFlags } from "./riskSearch";
 
 describe("searchRiskFlags", () => {
   it("maps common abbreviations", () => {
@@ -34,5 +34,11 @@ describe("searchRiskFlags", () => {
 
   it("rejects admit-style lines (use phrase parse on quick admit)", () => {
     expect(canAddCustomRisk("P1 36+4 spont 5cm 1200 no synto 6/10 epi", [])).toBe(false);
+  });
+
+  it("does not treat catalogue flags as leftover admit phrases, even with spaces", () => {
+    expect(isAdmitPhraseText("Diabetic-GDM diet")).toBe(false);
+    expect(isAdmitPhraseText("GBS previous baby")).toBe(false);
+    expect(isAdmitPhraseText("P1 36+4 spont 5cm")).toBe(true);
   });
 });

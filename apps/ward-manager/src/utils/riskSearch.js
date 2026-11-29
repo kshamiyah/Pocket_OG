@@ -2,15 +2,17 @@
 
 import { gestFromDigits, RISK_FLAGS, RISK_GROUPS } from "./bedModel";
 
+const ITEMS = RISK_GROUPS.flatMap(g => g.items);
+const FLAG_VALUES = new Set(ITEMS.map(i => i.value));
+
 /** Admit-type lines belong in the phrase parser, not as a custom risk chip. */
 export function isAdmitPhraseText(text) {
   const t = String(text ?? "").trim();
   if (!t) return false;
+  if (FLAG_VALUES.has(t)) return false;
   if (/\s|,|;/.test(t)) return true;
   return /\d\+\d|\d\s*cm|\/\s*10|^p\d$/i.test(t) || (/^\d{3}$/.test(t) && gestFromDigits(t).valid);
 }
-
-const ITEMS = RISK_GROUPS.flatMap(g => g.items);
 
 /** Extra tokens per stored value (lowercase), on top of label and short. */
 export const RISK_ALIASES = {

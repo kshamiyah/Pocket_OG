@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from "vitest"
 import { computeAlerts } from "./wardAlerts.js"
-import { currentOxytocin, declineAlert, fixAlert, fixLabel, obsProblem, recordObs, sameAsLastCTG, stampObs } from "./bedModel.js"
+import { addBedTask, currentOxytocin, declineAlert, fixAlert, fixLabel, obsProblem, recordObs, sameAsLastCTG, stampObs } from "./bedModel.js"
 import { applyReviews, compareTriage, triageBed, triageWard } from "./triage.js"
 import { generateHandover } from "./handoverText.js"
 import { UNIT_DEFAULTS } from "../data/unitSettings.js"
@@ -115,6 +115,24 @@ describe("observation values are never erased by a one-tap check", () => {
     const after = { ...b, ...stampObs(b, t(0)) }
     expect(after.observations.bpSystolic).toBe("165")
     expect(ids(after)).toContain("bp-severe")
+  })
+  it("All normal also stamps BGL when she is diabetic", () => {
+    const b = active({ riskFlags: ["Diabetic-GDM diet"], observations: {} })
+    const after = { ...b, ...stampObs(b, t(0)) }
+    expect(after.observations.lastBGL).toBe(t(0))
+    expect(ids(after)).not.toContain("bgl-never")
+    expect(ids(after)).not.toContain("bgl-due")
+  })
+  it("All normal does not invent a BGL stamp when she is not diabetic", () => {
+    const after = { ...active({ observations: {} }), ...stampObs(active({ observations: {} }), t(0)) }
+    expect(after.observations.lastBGL).toBeUndefined()
+  })
+  it("adds a VBG task onto the bed", () => {
+    const b = active()
+    const added = addBedTask(b, "VBG", t(0))
+    expect(added.task.text).toBe("VBG")
+    expect(added.updates.tasks).toHaveLength(1)
+    expect(addBedTask(b, "  ")).toBeNull()
   })
   it("the alert says how old the reading is and asks for a recheck after 30 min (NG133 1.7.3)", () => {
     const a = computeAlerts(withBP(), NOW).find(x => x.id === "bp-severe")

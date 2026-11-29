@@ -332,7 +332,7 @@ const OBS_FIELDS = {
   bgl: { stamp: "lastBGL", values: ["bglValue"], at: "bglAt" },
 };
 
-export function stampObs(bed, iso, keys = ["lastPulse", "lastBP", "lastTemp", "lastRR"]) {
+export function stampObs(bed, iso, keys = ["lastPulse", "lastBP", "lastTemp", "lastRR", ...(isDiabetic(bed) ? ["lastBGL"] : [])]) {
   const observations = { ...(bed.observations ?? {}) };
   keys.forEach(k => { if (!observations[k] || observations[k] < iso) observations[k] = iso; });
   return { observations };
@@ -566,4 +566,18 @@ export function capitalise(s) {
 
 export function newId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Quick-add labels for the board and the bed record. Bloods and VBG sit first. */
+export const TASK_QUICK = [
+  "VBG", "Repeat FBC", "Group & Save", "Clotting screen", "Bloods",
+  "Senior review", "Repeat CTG", "Antibiotics due", "Consent form", "IV access", "Urine dip",
+];
+
+/** Append a to-do on a bed. Returns null if the text is empty. */
+export function addBedTask(bed, text, at = new Date().toISOString()) {
+  const label = String(text ?? "").trim();
+  if (!label) return null;
+  const task = { id: newId("task"), text: label, done: false, createdAt: at };
+  return { updates: { tasks: [...(bed.tasks ?? []), task] }, task };
 }
