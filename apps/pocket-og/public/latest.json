@@ -1,6 +1,56 @@
 {
-  "updated": "2026-09-27",
+  "updated": "2026-12-06",
   "items": [
+    {
+      "id": "2026-12-rcog-maternity-service-improvement-priorities",
+      "date": "2026-12-03",
+      "kind": "report",
+      "source": "RCOG",
+      "weight": "aware",
+      "title": "Maternity safety: RCOG calls for staffing, investment and cultural change",
+      "why": "RCOG is pressing for national action on the conditions shaping frontline maternity care. Use it in governance and handover discussions to frame staffing, training time, facilities and culture as patient-safety issues, not just operational pressures.",
+      "url": "https://www.rcog.org.uk/news/national-maternity-service-improvements-must-be-underpinned-by-immediate-and-sustained-investment-safe-staffing-levels-and-support-for-cultural-change/"
+    },
+    {
+      "id": "2026-12-rcog-later-career-on-call-guidance",
+      "date": "2026-12-02",
+      "kind": "report",
+      "source": "RCOG",
+      "weight": "aware",
+      "title": "Later-career guidance supports optional out-of-hours work from age 60",
+      "why": "The guidance may change how obstetric and gynaecology rotas are designed and how senior cover is retained. Trainees should expect local discussions about job planning, rota redesign and supervision as services adapt.",
+      "url": "https://www.rcog.org.uk/news/rcog-launches-new-later-careers-guidance-as-one-in-five-consultants-plan-to-retire-in-the-next-five-years/"
+    },
+    {
+      "id": "2026-11-cqc-national-maternity-survey-concerns",
+      "date": "2026-11-26",
+      "kind": "report",
+      "source": "RCOG",
+      "weight": "aware",
+      "title": "Maternity survey finds concerns not always taken seriously during labour",
+      "why": "The survey highlights communication, listening and inequality problems that trainees encounter on labour ward every day. During handover and escalation, make space for the person’s concerns and involve the multidisciplinary team rather than treating reassurance as a substitute for review.",
+      "url": "https://www.rcog.org.uk/news/rcog-responds-to-the-latest-cqc-national-maternity-survey-1/"
+    },
+    {
+      "id": "2026-12-pph-family-history-severe-risk",
+      "date": "2026-12-03",
+      "kind": "trial",
+      "source": "TRIAL",
+      "weight": "aware",
+      "title": "Family history of postpartum haemorrhage signals higher severe bleeding risk",
+      "why": "A family history of severe bleeding may be useful when discussing delivery risk and preparation, but this observational finding does not yet justify changing prevention protocols. Ask about relevant family history and discuss concerns with the senior obstetric team when planning birth.",
+      "url": "https://doi.org/10.1016/j.ajog.2026.11.033"
+    },
+    {
+      "id": "2026-12-rcog-abortion-statistics-2024",
+      "date": "2026-12-03",
+      "kind": "report",
+      "source": "RCOG",
+      "weight": "aware",
+      "title": "Medical abortion reaches 88% of procedures in England and Wales",
+      "why": "The figures describe the care model many trainees now meet in early pregnancy and abortion services. Be ready to explain home medical abortion, earlier presentation and the importance of accessible contraception and follow-up without judgement.",
+      "url": "https://www.rcog.org.uk/news/rcog-responds-to-the-latest-abortion-statistics-for-england-and-wales-1/"
+    },
     {
       "id": "2026-09-rcog-robotic-gynae-cancer-surgery",
       "date": "2026-09-16",
